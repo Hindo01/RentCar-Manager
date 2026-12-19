@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Locations — RentCar Manager{% endblock %}
+{% block heading %}Gestion des locations{% endblock %}
+{% block subtitle %}Associez client, voiture, employé, assurance et options en une seule vue{% endblock %}
+
+{% block topbar_actions %}{% endblock %}
+
+{% block content %}
+<section class="card">
+    <h2>Créer une location</h2>
+    <form id="form-location" class="form-grid">
+        <div class="field">
+            <label for="loc-client">Client *</label>
+            <select id="loc-client" required></select>
+        </div>
+        <div class="field">
+            <label for="loc-voiture">Voiture *</label>
+            <select id="loc-voiture" required></select>
+        </div>
+        <div class="field">
+            <label for="loc-employe">Employé responsable *</label>
+            <select id="loc-employe" required></select>
+        </div>
+        <div class="field">
+            <label for="loc-debut">Date de début *</label>
+            <input type="date" id="loc-debut" required>
+        </div>
+        <div class="field">
+            <label for="loc-fin">Date de fin *</label>
+            <input type="date" id="loc-fin" required>
+        </div>
+        <div class="field">
+            <label for="loc-paiement">Mode de paiement *</label>
+            <select id="loc-paiement" required>
+                {% for mode in modes_paiement %}
+                <option value="{{ mode }}">{{ mode }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="field">
+            <label for="loc-assurance">Assurance (optionnel)</label>
+            <select id="loc-assurance">
+                <option value="">Aucune assurance</option>
+            </select>
+        </div>
+        <div class="field field-full">
+            <label>Options supplémentaires</label>
+            <div id="loc-options-container" class="options-grid"></div>
+        </div>
+        <div class="form-actions">
+            <span id="loc-apercu" class="preview-text">Choisissez les dates pour estimer le montant.</span>
+            <button type="submit" class="btn btn-primary">Confirmer la location</button>
+        </div>
+    </form>
+</section>
+
+<section class="card">
+    <div class="card-header">
+        <h2>Locations enregistrées</h2>
+        <div class="filters-bar">
+            <select id="filter-statut-location" aria-label="Filtrer par statut">
+                <option value="">Tous les statuts</option>
+                {% for st in statuts_location %}
+                <option value="{{ st }}">{{ st }}</option>
+                {% endfor %}
+            </select>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-locations">Actualiser</button>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Référence</th>
+                    <th>Client</th>
+                    <th>Voiture</th>
+                    <th>Employé</th>
+                    <th>Période</th>
+                    <th>Jours</th>
+                    <th>Total</th>
+                    <th>Statut</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="tbody-locations"></tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

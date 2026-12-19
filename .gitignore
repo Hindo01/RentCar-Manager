@@ -1,0 +1,12 @@
+# Environnement virtuel Python
+.venv/
+venv/
+
+# Fichiers compilés Python
+__pycache__/
+*.py[cod]
+
+# Cache des tests / éditeurs
+.pytest_cache/
+.vscode/
+.DS_Store

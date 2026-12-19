@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Voitures — RentCar Manager{% endblock %}
+{% block heading %}Gestion des voitures{% endblock %}
+{% block subtitle %}Ajoutez, modifiez, recherchez et filtrez les voitures de l'agence{% endblock %}
+
+{% block content %}
+<section class="card">
+    <h2>Ajouter une voiture</h2>
+    <form id="form-voiture" class="form-grid">
+        <div class="field">
+            <label for="v-immat">Immatriculation *</label>
+            <input type="text" id="v-immat" placeholder="Ex. 77889-E-1" required>
+        </div>
+        <div class="field">
+            <label for="v-marque">Marque *</label>
+            <input type="text" id="v-marque" placeholder="Ex. Toyota" required>
+        </div>
+        <div class="field">
+            <label for="v-modele">Modèle *</label>
+            <input type="text" id="v-modele" placeholder="Ex. Corolla" required>
+        </div>
+        <div class="field">
+            <label for="v-annee">Année *</label>
+            <input type="number" id="v-annee" min="1950" max="{{ annee_max }}" value="{{ annee_max - 1 }}" required>
+        </div>
+        <div class="field">
+            <label for="v-prix">Prix / jour (DH) *</label>
+            <input type="number" id="v-prix" step="0.01" min="0.01" placeholder="Ex. 350" required>
+        </div>
+        <div class="field">
+            <label for="v-places">Places *</label>
+            <input type="number" id="v-places" min="1" value="5" required>
+        </div>
+        <div class="field">
+            <label for="v-carburant">Type de carburant *</label>
+            <select id="v-carburant" required>
+                {% for carb in types_carburant %}
+                <option value="{{ carb }}">{{ carb }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="field">
+            <label for="v-categorie">Catégorie *</label>
+            <select id="v-categorie" required>
+                {% for cat in categories_voiture %}
+                <option value="{{ cat }}">{{ cat }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-actions">
+            <span class="hint-text">Les choix carburant/catégorie proviennent directement des Enum Python.</span>
+            <button type="submit" class="btn btn-primary">Ajouter la voiture</button>
+        </div>
+    </form>
+</section>
+
+<section class="card">
+    <div class="card-header">
+        <h2>Liste des voitures</h2>
+        <div class="filters-bar">
+            <input type="text" id="search-voiture" placeholder="Plaque, marque ou modèle">
+            <select id="filter-categorie" aria-label="Filtrer par catégorie">
+                <option value="">Toutes catégories</option>
+                {% for cat in categories_voiture %}
+                <option value="{{ cat }}">{{ cat }}</option>
+                {% endfor %}
+            </select>
+            <select id="filter-carburant" aria-label="Filtrer par carburant">
+                <option value="">Tous carburants</option>
+                {% for carb in types_carburant %}
+                <option value="{{ carb }}">{{ carb }}</option>
+                {% endfor %}
+            </select>
+            <select id="filter-dispo" aria-label="Filtrer par disponibilité">
+                <option value="">Toutes</option>
+                <option value="true">Disponibles</option>
+                <option value="false">Louées</option>
+            </select>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-filtrer-voitures">Appliquer</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-voitures">Réinitialiser</button>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Immatriculation</th>
+                    <th>Marque / Modèle</th>
+                    <th>Année</th>
+                    <th>Catégorie</th>
+                    <th>Carburant</th>
+                    <th>Places</th>
+                    <th>Prix / j</th>
+                    <th>Statut</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="tbody-voitures"></tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

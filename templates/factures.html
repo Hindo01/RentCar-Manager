@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Factures — RentCar Manager{% endblock %}
+{% block heading %}Récapitulatifs de factures{% endblock %}
+{% block subtitle %}Détail financier de chaque location (aucun paiement bancaire simulé){% endblock %}
+
+{% block content %}
+<section class="card">
+    <div class="card-header">
+        <h2>Liste des factures</h2>
+        <span class="hint-text">Une seule facture autorisée par location.</span>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>N° Facture</th>
+                    <th>Location</th>
+                    <th>Date d'émission</th>
+                    <th>Location (DH)</th>
+                    <th>Assurance (DH)</th>
+                    <th>Options (DH)</th>
+                    <th>Total</th>
+                    <th>Détail</th>
+                </tr>
+            </thead>
+            <tbody id="tbody-factures"></tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

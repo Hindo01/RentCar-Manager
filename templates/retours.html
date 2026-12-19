@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Retours — RentCar Manager{% endblock %}
+{% block heading %}Enregistrement des retours{% endblock %}
+{% block subtitle %}Enregistrez l'état du véhicule retourné et consultez l'historique des retours{% endblock %}
+
+{% block content %}
+<section class="card">
+    <h2>Enregistrer un retour</h2>
+    <form id="form-retour" class="form-grid">
+        <div class="field">
+            <label for="r-location">Location active *</label>
+            <select id="r-location" required></select>
+        </div>
+        <div class="field">
+            <label for="r-date">Date de retour *</label>
+            <input type="date" id="r-date" required>
+        </div>
+        <div class="field">
+            <label for="r-etat">État du véhicule *</label>
+            <select id="r-etat" required>
+                {% for etat in etats_vehicule %}
+                <option value="{{ etat }}">{{ etat }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="field field-full">
+            <label for="r-obs">Observations</label>
+            <input type="text" id="r-obs" placeholder="Ex. Plein effectué, véhicule propre">
+        </div>
+        <div class="form-actions">
+            <span class="hint-text">Le retour passe automatiquement la location à TERMINEE et libère la voiture.</span>
+            <button type="submit" class="btn btn-primary">Enregistrer le retour</button>
+        </div>
+    </form>
+</section>
+
+<section class="card">
+    <div class="card-header">
+        <h2>Historique des retours</h2>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Location</th>
+                    <th>Date de retour</th>
+                    <th>État du véhicule</th>
+                    <th>Observations</th>
+                </tr>
+            </thead>
+            <tbody id="tbody-retours"></tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

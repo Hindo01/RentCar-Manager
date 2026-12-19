@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Assurances & Options — RentCar Manager{% endblock %}
+{% block heading %}Assurances &amp; Options{% endblock %}
+{% block subtitle %}Ajoutez et modifiez les formules d'assurance et les options de location{% endblock %}
+
+{% block content %}
+<div class="grid-2">
+    <section class="card">
+        <h2>Ajouter une assurance</h2>
+        <form id="form-assurance" class="form-grid">
+            <div class="field">
+                <label for="a-nom">Nom *</label>
+                <input type="text" id="a-nom" placeholder="Ex. Pack Zen" required>
+            </div>
+            <div class="field">
+                <label for="a-prix">Prix / jour (DH) *</label>
+                <input type="number" id="a-prix" step="0.01" min="0" placeholder="Ex. 60" required>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Ajouter l'assurance</button>
+            </div>
+        </form>
+        <hr class="divider">
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Nom</th>
+                        <th>Prix / j</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="tbody-assurances"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="card">
+        <h2>Ajouter une option</h2>
+        <form id="form-option" class="form-grid">
+            <div class="field">
+                <label for="o-nom">Nom *</label>
+                <input type="text" id="o-nom" placeholder="Ex. Wi-Fi embarqué" required>
+            </div>
+            <div class="field">
+                <label for="o-mode">Mode de tarification *</label>
+                <select id="o-mode" required>
+                    {% for m in modes_tarification %}
+                    <option value="{{ m }}">{{ m }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="field">
+                <label for="o-prix">Prix (DH) *</label>
+                <input type="number" id="o-prix" step="0.01" min="0" placeholder="Ex. 20" required>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Ajouter l'option</button>
+            </div>
+        </form>
+        <hr class="divider">
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Nom</th>
+                        <th>Tarification</th>
+                        <th>Prix</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="tbody-options"></tbody>
+            </table>
+        </div>
+    </section>
+</div>
+{% endblock %}

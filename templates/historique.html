@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Historique — RentCar Manager{% endblock %}
+{% block heading %}Historique des locations{% endblock %}
+{% block subtitle %}Locations terminées et annulées conservées pour la traçabilité{% endblock %}
+
+{% block content %}
+<section class="card">
+    <div class="card-header">
+        <h2>Archives</h2>
+        <div class="filters-bar">
+            <select id="filter-historique" aria-label="Filtrer par statut">
+                <option value="TERMINEE">Terminées</option>
+                <option value="ANNULEE">Annulées</option>
+                <option value="">Tout l'historique</option>
+            </select>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Référence</th>
+                    <th>Client</th>
+                    <th>Voiture</th>
+                    <th>Employé</th>
+                    <th>Période</th>
+                    <th>Jours</th>
+                    <th>Total</th>
+                    <th>Statut</th>
+                    <th>Détails</th>
+                </tr>
+            </thead>
+            <tbody id="tbody-historique"></tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

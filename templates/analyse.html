@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% block title %}Statistiques, analyse et visualisation — RentCar Manager{% endblock %}
+{% block heading %}Statistiques, analyse et visualisation{% endblock %}
+{% block subtitle %}Données calculées en lecture seule avec NumPy, Pandas et Matplotlib{% endblock %}
+
+{% block topbar_actions %}
+<a href="{{ url_for('page_analyse') }}" class="btn btn-secondary btn-sm">Actualiser l'analyse</a>
+<a href="{{ url_for('obtenir_analyse_json') }}" class="btn btn-ghost btn-sm" target="_blank" rel="noopener">Voir JSON</a>
+{% endblock %}
+
+{% block content %}
+<!-- 1. Indicateurs numériques calculés avec NumPy -->
+<section class="stats-grid" aria-label="Indicateurs numériques NumPy">
+    <article class="stat-card stat-primary">
+        <span class="stat-label">Nombre total de locations</span>
+        <strong class="stat-value">{{ analyse.stats_locations.nombre_locations }}</strong>
+        <span class="stat-hint">DataFrame : {{ analyse.shape_locations[0] }} ligne(s) × {{ analyse.shape_locations[1] }} col.</span>
+    </article>
+    <article class="stat-card stat-success">
+        <span class="stat-label">Montant total des locations</span>
+        <strong class="stat-value stat-value-sm">{{ "%.2f"|format(analyse.stats_locations.montant_total) }} DH</strong>
+        <span class="stat-hint">Calculé avec np.sum()</span>
+    </article>
+    <article class="stat-card">
+        <span class="stat-label">Montant moyen d'une location</span>
+        <strong class="stat-value stat-value-sm">{{ "%.2f"|format(analyse.stats_locations.montant_moyen) }} DH</strong>
+        <span class="stat-hint">Calculé avec np.mean()</span>
+    </article>
+    <article class="stat-card stat-warning">
+        <span class="stat-label">Montant maximal</span>
+        <strong class="stat-value stat-value-sm">{{ "%.2f"|format(analyse.stats_locations.montant_max) }} DH</strong>
+        <span class="stat-hint">Min : {{ "%.2f"|format(analyse.stats_locations.montant_min) }} DH</span>
+    </article>
+    <article class="stat-card">
+        <span class="stat-label">Nombre total de voitures</span>
+        <strong class="stat-value">{{ analyse.stats_voitures.nombre_voitures }}</strong>
+        <span class="stat-hint">DataFrame : {{ analyse.shape_voitures[0] }} ligne(s) × {{ analyse.shape_voitures[1] }} col.</span>
+    </article>
+    <article class="stat-card">
+        <span class="stat-label">Prix journalier moyen</span>
+        <strong class="stat-value stat-value-sm">{{ "%.2f"|format(analyse.stats_voitures.prix_moyen) }} DH</strong>
+        <span class="stat-hint">Min : {{ "%.2f"|format(analyse.stats_voitures.prix_min) }} · Max : {{ "%.2f"|format(analyse.stats_voitures.prix_max) }}</span>
+    </article>
+</section>
+
+<!-- 2. Graphiques générés avec Matplotlib -->
+<section class="charts-grid" aria-label="Graphiques Matplotlib">
+    <article class="card">
+        <h2>Locations par statut</h2>
+        {% if analyse.graphiques.statuts %}
+        <img class="chart-img"
+             src="{{ url_for('static', filename=analyse.graphiques.statuts) }}?v={{ horodatage }}"
+             alt="Graphique en barres : répartition des locations par statut">
+        {% else %}
+        <p class="chart-empty">Aucune location disponible pour générer ce graphique.</p>
+        {% endif %}
+    </article>
+
+    <article class="card">
+        <h2>Voitures par catégorie</h2>
+        {% if analyse.graphiques.categories %}
+        <img class="chart-img"
+             src="{{ url_for('static', filename=analyse.graphiques.categories) }}?v={{ horodatage }}"
+             alt="Graphique en barres : nombre de voitures par catégorie">
+        {% else %}
+        <p class="chart-empty">Aucune voiture disponible pour générer ce graphique.</p>
+        {% endif %}
+    </article>
+
+    <article class="card">
+        <h2>Locations par voiture</h2>
+        {% if analyse.graphiques.voitures %}
+        <img class="chart-img"
+             src="{{ url_for('static', filename=analyse.graphiques.voitures) }}?v={{ horodatage }}"
+             alt="Graphique en barres : nombre de locations par voiture">
+        {% else %}
+        <p class="chart-empty">Aucune location enregistrée pour comparer les voitures.</p>
+        {% endif %}
+    </article>
+</section>
+
+<!-- 3. Tableaux statistiques issus de Pandas -->
+<div class="grid-2">
+    <section class="card">
+        <h2>Répartition des locations par statut</h2>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Statut</th>
+                        <th>Nombre de locations</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ligne in analyse.repartition_statuts %}
+                    <tr>
+                        <td>
+                            {% if ligne.statut == "ACTIVE" %}
+                            <span class="badge badge-success">{{ ligne.statut }}</span>
+                            {% elif ligne.statut == "TERMINEE" %}
+                            <span class="badge badge-neutral">{{ ligne.statut }}</span>
+                            {% else %}
+                            <span class="badge badge-danger">{{ ligne.statut }}</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ ligne.nombre }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="card">
+        <h2>Répartition des voitures par catégorie</h2>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Catégorie</th>
+                        <th>Nombre de voitures</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ligne in analyse.repartition_categories %}
+                    <tr>
+                        <td>{{ ligne.categorie }}</td>
+                        <td>{{ ligne.nombre }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+<section class="card">
+    <h2>Nombre de locations par voiture (groupby)</h2>
+    {% if analyse.locations_par_voiture %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Immatriculation</th>
+                    <th>Nombre de locations</th>
+                    <th>Montant cumulé (DH)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ligne in analyse.locations_par_voiture %}
+                <tr>
+                    <td>{{ ligne.immatriculation }}</td>
+                    <td>{{ ligne.nombre_locations }}</td>
+                    <td>{{ "%.2f"|format(ligne.montant_cumule) }} DH</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="hint-text">Aucune location enregistrée pour le moment.</p>
+    {% endif %}
+</section>
+
+<section class="card">
+    <h2>Aperçu des locations (df.head())</h2>
+    {% if analyse.apercu_locations %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Référence</th>
+                    <th>Immatriculation</th>
+                    <th>Catégorie</th>
+                    <th>Statut</th>
+                    <th>Durée (j)</th>
+                    <th>Montant (DH)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ligne in analyse.apercu_locations %}
+                <tr>
+                    <td>{{ ligne.reference }}</td>
+                    <td>{{ ligne.immatriculation }}</td>
+                    <td>{{ ligne.categorie }}</td>
+                    <td>{{ ligne.statut }}</td>
+                    <td>{{ ligne.duree }}</td>
+                    <td>{{ "%.2f"|format(ligne.montant_total) }} DH</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="hint-text">Le tableau de données est actuellement vide.</p>
+    {% endif %}
+</section>
+{% endblock %}

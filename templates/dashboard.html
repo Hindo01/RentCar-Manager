@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — RentCar Manager{% endblock %}
+{% block heading %}Tableau de bord{% endblock %}
+{% block subtitle %}Statistiques calculées en temps réel depuis les données en mémoire{% endblock %}
+
+{% block content %}
+<section class="stats-grid" aria-label="Statistiques principales">
+    <article class="stat-card">
+        <span class="stat-label">Voitures</span>
+        <strong class="stat-value" id="stat-total-voitures">0</strong>
+        <span class="stat-hint" id="stat-hint-flotte">—</span>
+    </article>
+    <article class="stat-card stat-success">
+        <span class="stat-label">Disponibles aujourd'hui</span>
+        <strong class="stat-value" id="stat-voitures-dispo">0</strong>
+        <span class="stat-hint" id="stat-hint-louees">—</span>
+    </article>
+    <article class="stat-card">
+        <span class="stat-label">Clients</span>
+        <strong class="stat-value" id="stat-total-clients">0</strong>
+        <span class="stat-hint">Permis suivis</span>
+    </article>
+    <article class="stat-card">
+        <span class="stat-label">Employés</span>
+        <strong class="stat-value" id="stat-total-employes">0</strong>
+        <span class="stat-hint">Responsables de contrats</span>
+    </article>
+    <article class="stat-card stat-primary">
+        <span class="stat-label">Locations actives</span>
+        <strong class="stat-value" id="stat-locations-actives">0</strong>
+        <span class="stat-hint" id="stat-hint-loc">—</span>
+    </article>
+    <article class="stat-card stat-warning">
+        <span class="stat-label">Retours &amp; Factures</span>
+        <strong class="stat-value stat-value-sm" id="stat-retours-factures">0 / 0</strong>
+        <span class="stat-hint">Retours enregistrés / factures</span>
+    </article>
+    <article class="stat-card">
+        <span class="stat-label">Revenus calculés</span>
+        <strong class="stat-value stat-value-sm" id="stat-revenus">0.00 DH</strong>
+        <span class="stat-hint">Hors locations annulées</span>
+    </article>
+</section>
+
+<div class="grid-2">
+    <section class="card">
+        <div class="card-header">
+            <h2>Dernières locations</h2>
+            <a href="{{ url_for('page_locations') }}" class="btn btn-secondary btn-sm">Tout gérer</a>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Réf.</th>
+                        <th>Client</th>
+                        <th>Voiture</th>
+                        <th>Employé</th>
+                        <th>Total</th>
+                        <th>Statut</th>
+                    </tr>
+                </thead>
+                <tbody id="tbody-recent-locations"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-header">
+            <h2>État de la flotte</h2>
+            <a href="{{ url_for('page_voitures') }}" class="btn btn-secondary btn-sm">Voir les voitures</a>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Immatriculation</th>
+                        <th>Voiture</th>
+                        <th>Catégorie</th>
+                        <th>Tarif / j</th>
+                        <th>État</th>
+                    </tr>
+                </thead>
+                <tbody id="tbody-fleet-overview"></tbody>
+            </table>
+        </div>
+    </section>
+</div>
+{% endblock %}
