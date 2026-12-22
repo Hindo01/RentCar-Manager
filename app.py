@@ -19,6 +19,7 @@ from flask import Flask, jsonify, render_template, request
 
 from agence import Agence
 from analyse import executer_analyse_complete
+from database import BaseDeDonnees, CHEMIN_DB_DEFAUT
 from models import (
     Assurance,
     CategorieVoiture,
@@ -42,17 +43,23 @@ app.json.sort_keys = False
 
 
 # =====================================================================
-# DONNÉES DE DÉMONSTRATION EN MÉMOIRE (réinitialisées au redémarrage)
+# INITIALISATION DE L'AGENCE AVEC PERSISTANCE SQLITE (`rentcar.db`)
 # =====================================================================
 
-def initialiser_agence():
-    """Crée une agence pré-remplie pour la démonstration immédiate."""
+def initialiser_agence(chemin_db=CHEMIN_DB_DEFAUT, utiliser_db=True):
+    """Charge l'agence depuis SQLite, ou crée les données de démo au 1er lancement."""
+    db = BaseDeDonnees(chemin_db) if utiliser_db else None
     ag = Agence(
         id_agence=1,
         nom="RentCar Manager",
         adresse="Avenue Mohammed VI, Tétouan",
         telephone="0539123456",
+        db=db,
     )
+
+    if db is not None and not db.est_vide():
+        db.charger_agence(ag)
+        return ag
 
     # Voitures
     v1 = Voiture("12345-A-1", "Dacia", "Sandero", 2023, 250.0, 5, TypeCarburant.ESSENCE, CategorieVoiture.ECONOMIQUE)
@@ -355,9 +362,34 @@ def reponse_erreur(erreur):
 # ROUTES DES PAGES WEB (DASHBOARD MULTI-PAGES)
 # =====================================================================
 
+def actualiser_graphiques():
+    """Recalcule les statistiques depuis SQLite et régénère les graphiques PNG."""
+    return executer_analyse_complete(agence)
+
+
+@app.after_request
+def desactiver_cache_graphiques(reponse):
+    """Empêche le navigateur de réutiliser une ancienne image de graphique."""
+    chemin = request.path
+    if (
+        chemin in ("/", "/ui/analyse", "/analyse", "/stats")
+        or chemin.startswith("/static/graphiques/")
+    ):
+        reponse.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        reponse.headers["Pragma"] = "no-cache"
+        reponse.headers["Expires"] = "0"
+    return reponse
+
+
 @app.route("/", methods=["GET"])
 def page_dashboard():
-    return render_template("dashboard.html", page_active="dashboard")
+    resultat = actualiser_graphiques()
+    return render_template(
+        "dashboard.html",
+        page_active="dashboard",
+        analyse=resultat,
+        horodatage=time.time_ns(),
+    )
 
 
 @app.route("/ui/voitures", methods=["GET"])
@@ -489,6 +521,7 @@ def ajouter_voiture():
             categorie=corps["categorie"],
         )
         agence.ajouter_voiture(voiture)
+        actualiser_graphiques()
     except (RuntimeError, LookupError, TypeError, ValueError) as erreur:
         return reponse_erreur(erreur)
     return jsonify(voiture_en_dict(voiture)), 201
@@ -501,9 +534,20 @@ def modifier_voiture(immatriculation):
         return jsonify({"erreur": err}), 400
     try:
         voiture = agence.modifier_voiture(immatriculation, **corps)
+        actualiser_graphiques()
     except (RuntimeError, LookupError, TypeError, ValueError) as erreur:
         return reponse_erreur(erreur)
     return jsonify(voiture_en_dict(voiture)), 200
+
+
+@app.route("/voitures/<immatriculation>", methods=["DELETE"])
+def supprimer_voiture(immatriculation):
+    try:
+        agence.supprimer_voiture(immatriculation)
+        actualiser_graphiques()
+    except (RuntimeError, LookupError, ValueError) as erreur:
+        return reponse_erreur(erreur)
+    return jsonify({"message": f"Voiture {normaliser_code(immatriculation)} supprimée."}), 200
 
 
 # =====================================================================
@@ -801,6 +845,7 @@ def creer_location():
             assurance=assurance,
             options=options,
         )
+        actualiser_graphiques()
     except (RuntimeError, LookupError, TypeError, ValueError) as erreur:
         return reponse_erreur(erreur)
 
@@ -811,6 +856,7 @@ def creer_location():
 def annuler_location(reference):
     try:
         location = agence.annuler_location(reference)
+        actualiser_graphiques()
     except (RuntimeError, LookupError, ValueError) as erreur:
         return reponse_erreur(erreur)
     return jsonify(location_en_dict(location)), 200
@@ -862,6 +908,7 @@ def enregistrer_retour_location(reference):
             observations=observations,
             etat_vehicule=etat_vehicule,
         )
+        actualiser_graphiques()
     except (RuntimeError, LookupError, TypeError, ValueError) as erreur:
         return reponse_erreur(erreur)
     return jsonify(retour_en_dict(retour)), 201
@@ -890,19 +937,19 @@ def consulter_retour(reference_location):
 @app.route("/ui/analyse", methods=["GET"])
 def page_analyse():
     """GET /ui/analyse : exécute l'analyse en lecture seule et affiche les graphiques."""
-    resultat = executer_analyse_complete(agence)
+    resultat = actualiser_graphiques()
     return render_template(
         "analyse.html",
         page_active="analyse",
         analyse=resultat,
-        horodatage=int(time.time()),
+        horodatage=time.time_ns(),
     )
 
 
 @app.route("/analyse", methods=["GET"])
 def obtenir_analyse_json():
     """GET /analyse : renvoie les résultats NumPy/Pandas au format JSON."""
-    resultat = executer_analyse_complete(agence)
+    resultat = actualiser_graphiques()
     return jsonify({
         "stats_locations": resultat["stats_locations"],
         "stats_voitures": resultat["stats_voitures"],
@@ -912,6 +959,7 @@ def obtenir_analyse_json():
         "repartition_categories": resultat["repartition_categories"],
         "locations_par_voiture": resultat["locations_par_voiture"],
         "graphiques": resultat["graphiques"],
+        "horodatage": time.time_ns(),
     }), 200
 
 

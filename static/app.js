@@ -275,13 +275,15 @@ async function initDashboard() {
 
     const s = resStats.donnees;
     document.getElementById("stat-total-voitures").textContent = s.total_voitures;
-    document.getElementById("stat-hint-flotte").textContent = `${s.total_assurances} assurance(s) · ${s.total_options} option(s)`;
-    document.getElementById("stat-voitures-dispo").textContent = s.voitures_disponibles;
-    document.getElementById("stat-hint-louees").textContent = `${s.voitures_louees} louée(s) actuellement`;
+    document.getElementById("stat-hint-flotte").textContent =
+        `${s.voitures_disponibles} dispo · ${s.voitures_louees} louée(s)`;
     document.getElementById("stat-total-clients").textContent = s.total_clients;
     document.getElementById("stat-total-employes").textContent = s.total_employes;
+    document.getElementById("stat-total-locations").textContent = s.total_locations;
+    document.getElementById("stat-hint-retours").textContent = `${s.total_retours} retour(s)`;
     document.getElementById("stat-locations-actives").textContent = s.locations_actives;
-    document.getElementById("stat-hint-loc").textContent = `${s.locations_terminees} terminée(s) · ${s.locations_annulees} annulée(s)`;
+    document.getElementById("stat-locations-terminees").textContent = s.locations_terminees;
+    document.getElementById("stat-locations-annulees").textContent = s.locations_annulees;
     document.getElementById("stat-retours-factures").textContent = `${s.total_retours} / ${s.total_factures}`;
     document.getElementById("stat-revenus").textContent = formaterPrix(s.revenus_calcules);
 
@@ -323,7 +325,107 @@ async function initDashboard() {
             tbodyFlotte.appendChild(tr);
         }
     }
+
+    const btnRefresh = document.getElementById("btn-refresh-analytics");
+    if (btnRefresh && !btnRefresh.dataset.bound) {
+        btnRefresh.dataset.bound = "1";
+        btnRefresh.addEventListener("click", rafraichirAnalyseDashboard);
+    }
 }
+
+function mettreAJourCarteGraphique(cardId, titreAlt, cheminRelatif, version, messageVide) {
+    const carte = document.getElementById(cardId);
+    if (!carte) return;
+
+    const existant = carte.querySelector("img, .chart-empty");
+    if (existant) existant.remove();
+
+    if (cheminRelatif) {
+        const img = document.createElement("img");
+        img.className = "chart-img";
+        img.src = `/static/${cheminRelatif}?v=${version}`;
+        img.alt = titreAlt;
+        carte.appendChild(img);
+    } else {
+        const p = document.createElement("p");
+        p.className = "chart-empty";
+        p.textContent = messageVide;
+        carte.appendChild(p);
+    }
+}
+
+async function rafraichirAnalyseDashboard() {
+    const res = await requeteAPI(`/analyse?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) {
+        afficherMessage(res.erreur, "error");
+        return;
+    }
+
+    const a = res.donnees;
+    const elMoy = document.getElementById("stat-montant-moyen");
+    const elHintMontants = document.getElementById("stat-hint-montants");
+    const elPrix = document.getElementById("stat-prix-moyen");
+    const elHintPrix = document.getElementById("stat-hint-prix");
+
+    if (elMoy) elMoy.textContent = formaterPrix(a.stats_locations.montant_moyen);
+    if (elHintMontants) {
+        elHintMontants.textContent = `Min : ${Number(a.stats_locations.montant_min).toFixed(2)} · Max : ${Number(a.stats_locations.montant_max).toFixed(2)}`;
+    }
+    if (elPrix) elPrix.textContent = formaterPrix(a.stats_voitures.prix_moyen);
+    if (elHintPrix) {
+        elHintPrix.textContent = `Min : ${Number(a.stats_voitures.prix_min).toFixed(2)} · Max : ${Number(a.stats_voitures.prix_max).toFixed(2)}`;
+    }
+
+    const version = a.horodatage || Date.now();
+    mettreAJourCarteGraphique(
+        "card-chart-statuts",
+        "Graphique en barres : répartition des locations par statut",
+        a.graphiques.statuts,
+        version,
+        "Aucune location disponible pour générer ce graphique."
+    );
+    mettreAJourCarteGraphique(
+        "card-chart-categories",
+        "Graphique en barres : nombre de voitures par catégorie",
+        a.graphiques.categories,
+        version,
+        "Aucune voiture disponible pour générer ce graphique."
+    );
+    mettreAJourCarteGraphique(
+        "card-chart-voitures",
+        "Graphique en barres : nombre de locations par voiture",
+        a.graphiques.voitures,
+        version,
+        "Aucune location enregistrée pour comparer les voitures."
+    );
+
+    await initDashboardStatsRapides();
+}
+
+async function initDashboardStatsRapides() {
+    const resStats = await requeteAPI(`/stats?t=${Date.now()}`, { cache: "no-store" });
+    if (!resStats.ok) return;
+    const s = resStats.donnees;
+    document.getElementById("stat-total-voitures").textContent = s.total_voitures;
+    document.getElementById("stat-hint-flotte").textContent =
+        `${s.voitures_disponibles} dispo · ${s.voitures_louees} louée(s)`;
+    document.getElementById("stat-total-clients").textContent = s.total_clients;
+    document.getElementById("stat-total-employes").textContent = s.total_employes;
+    document.getElementById("stat-total-locations").textContent = s.total_locations;
+    document.getElementById("stat-hint-retours").textContent = `${s.total_retours} retour(s)`;
+    document.getElementById("stat-locations-actives").textContent = s.locations_actives;
+    document.getElementById("stat-locations-terminees").textContent = s.locations_terminees;
+    document.getElementById("stat-locations-annulees").textContent = s.locations_annulees;
+    document.getElementById("stat-retours-factures").textContent = `${s.total_retours} / ${s.total_factures}`;
+    document.getElementById("stat-revenus").textContent = formaterPrix(s.revenus_calcules);
+}
+
+// Empêche le navigateur d'afficher une ancienne copie (bfcache) lors d'un retour arrière
+window.addEventListener("pageshow", (event) => {
+    if (event.persisted && document.body.dataset.page === "dashboard") {
+        window.location.reload();
+    }
+});
 
 /* =====================================================================
    PAGE : VOITURES
@@ -367,6 +469,9 @@ async function chargerVoitures() {
         tr.appendChild(tdD);
 
         const tdAct = document.createElement("td");
+        const grp = document.createElement("div");
+        grp.className = "btn-group";
+
         const btnEdit = document.createElement("button");
         btnEdit.type = "button";
         btnEdit.className = "btn btn-secondary btn-sm";
@@ -397,7 +502,24 @@ async function chargerVoitures() {
                 }
             );
         });
-        tdAct.appendChild(btnEdit);
+        grp.appendChild(btnEdit);
+
+        const btnDel = document.createElement("button");
+        btnDel.type = "button";
+        btnDel.className = "btn btn-danger btn-sm";
+        btnDel.textContent = "Supprimer";
+        btnDel.addEventListener("click", async () => {
+            const r = await requeteAPI(`/voitures/${encodeURIComponent(v.immatriculation)}`, { method: "DELETE" });
+            if (!r.ok) {
+                afficherMessage(`(${r.status}) ${r.erreur}`, r.status === 409 ? "warning" : "error");
+                return;
+            }
+            afficherMessage(`Voiture ${v.immatriculation} supprimée.`, "success");
+            await chargerVoitures();
+        });
+        grp.appendChild(btnDel);
+
+        tdAct.appendChild(grp);
         tr.appendChild(tdAct);
         tbody.appendChild(tr);
     }

@@ -7,6 +7,8 @@ from datetime import date, timedelta
 from pathlib import Path
 import sys
 
+import tempfile
+
 RACINE = Path(__file__).resolve().parent.parent
 if str(RACINE) not in sys.path:
     sys.path.insert(0, str(RACINE))
@@ -14,8 +16,14 @@ if str(RACINE) not in sys.path:
 import app as api_module
 
 
+_TMP_DIRS = []
+
+
 def client_http():
-    api_module.agence = api_module.initialiser_agence()
+    tmp = tempfile.TemporaryDirectory()
+    _TMP_DIRS.append(tmp)
+    chemin_db = Path(tmp.name) / "api_test.db"
+    api_module.agence = api_module.initialiser_agence(chemin_db=chemin_db, utiliser_db=True)
     return api_module.app.test_client()
 
 
@@ -27,6 +35,21 @@ def test_pages_html_et_enums():
         "/ui/factures", "/ui/historique", "/static/style.css", "/static/app.js",
     ):
         assert cli.get(url).status_code == 200, f"Échec GET {url}"
+
+    # Vérifications UI demandées
+    html_dash = cli.get("/").get_data(as_text=True)
+    assert "/ui/analyse" not in html_dash  # onglet Analyse retiré du menu latéral
+    assert "Statistiques et visualisation" in html_dash
+    assert "locations_par_statut.png" in html_dash
+    assert "voitures_par_categorie.png" in html_dash
+    assert "locations_par_voiture.png" in html_dash
+    assert "données réinitialisées" not in html_dash
+    assert "Stockage en mémoire" not in html_dash
+    assert "EST Tétouan" in html_dash
+
+    html_voitures = cli.get("/ui/voitures").get_data(as_text=True)
+    assert "Ajoutez, modifiez, recherchez et filtrez" not in html_voitures
+    assert "page-subtitle" not in html_voitures
 
     enums = cli.get("/enums").get_json()
     assert enums["StatutLocation"] == ["ACTIVE", "TERMINEE", "ANNULEE"]
@@ -67,6 +90,10 @@ def test_voitures_clients_employes_crud_et_erreurs():
     assert cli.put("/voitures/77889-E-1", json={"prix_journalier": 380}).status_code == 200
     assert cli.get("/voitures/77889-e-1").get_json()["prix_journalier"] == 380.0
     assert cli.post("/voitures", json=dict(payload_v, immatriculation="1-X-1", prix_journalier=-10)).status_code == 400
+    # Suppression d'une voiture non louée -> 200, voiture dans l'historique -> 409
+    assert cli.delete("/voitures/77889-E-1").status_code == 200
+    assert cli.delete("/voitures/44556-D-1").status_code == 409
+    assert cli.delete("/voitures/INCONNUE").status_code == 404
 
     # Client : ajout, historique, ID invalide -> 400
     assert cli.get("/clients/abc").status_code == 400

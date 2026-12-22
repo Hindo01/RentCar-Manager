@@ -11,7 +11,10 @@ Bibliothèques utilisées (notions fondamentales uniquement) :
   `plt.savefig`, `plt.close`) : génération des graphiques PNG.
 """
 
+import io
+import os
 from pathlib import Path
+import threading
 
 import matplotlib
 # Le mode "Agg" permet de créer des images PNG sans ouvrir de fenêtre graphique.
@@ -25,6 +28,9 @@ from models import CategorieVoiture, StatutLocation
 
 # Dossier où Flask sert les images générées par Matplotlib
 DOSSIER_GRAPHIQUES = Path(__file__).resolve().parent / "static" / "graphiques"
+
+# Verrou léger pour éviter que deux requêtes simultanées ne modifient le même PNG
+_VERROU_GRAPHIQUES = threading.Lock()
 
 
 # =====================================================================
@@ -183,29 +189,58 @@ def analyser_locations_par_voiture(locations):
 
 def _creer_graphique_barres(etiquettes, valeurs, titre, axe_x, axe_y, chemin_fichier, couleur):
     """Génère un graphique en barres simple, lisible et l'enregistre en PNG."""
-    plt.figure(figsize=(6.5, 4))
-    barres = plt.bar(etiquettes, valeurs, color=couleur)
+    tampon = io.BytesIO()
+    fig = plt.figure(figsize=(6.5, 4))
+    try:
+        barres = plt.bar(etiquettes, valeurs, color=couleur)
 
-    # Afficher la valeur exacte au-dessus de chaque barre
-    for barre in barres:
-        hauteur = barre.get_height()
-        plt.text(
-            barre.get_x() + barre.get_width() / 2,
-            hauteur,
-            str(int(hauteur)),
-            ha="center",
-            va="bottom",
-        )
+        # Afficher la valeur exacte au-dessus de chaque barre
+        for barre in barres:
+            hauteur = barre.get_height()
+            plt.text(
+                barre.get_x() + barre.get_width() / 2,
+                hauteur,
+                str(int(hauteur)),
+                ha="center",
+                va="bottom",
+            )
 
-    plt.title(titre)
-    plt.xlabel(axe_x)
-    plt.ylabel(axe_y)
-    plt.ylim(0, max(valeurs) + 1 if len(valeurs) > 0 else 1)
-    plt.yticks(range(0, int(max(valeurs)) + 2 if len(valeurs) > 0 else 2))
-    plt.tight_layout()
-    plt.savefig(chemin_fichier)
-    # Toujours fermer la figure pour libérer la mémoire du serveur Flask
-    plt.close()
+        plt.title(titre)
+        plt.xlabel(axe_x)
+        plt.ylabel(axe_y)
+        hauteur_max = max(valeurs) if len(valeurs) > 0 else 0
+        plt.ylim(0, hauteur_max + 1 if hauteur_max > 0 else 1)
+        plt.yticks(range(0, int(hauteur_max) + 2 if hauteur_max > 0 else 2))
+        plt.tight_layout()
+        plt.savefig(tampon, format="png")
+    finally:
+        # Toujours fermer la figure pour libérer la mémoire du serveur Flask
+        plt.close(fig)
+
+    donnees_png = tampon.getvalue()
+    chemin = Path(chemin_fichier)
+    fichier_temp = chemin.with_name(f"{chemin.stem}.{threading.get_ident()}.tmp.png")
+    try:
+        fichier_temp.write_bytes(donnees_png)
+        try:
+            # Remplacement atomique : évite de servir un PNG à moitié écrit
+            os.replace(fichier_temp, chemin)
+        except PermissionError:
+            # Secours sous Windows si un lecteur tient brièvement le fichier ouvert
+            chemin.write_bytes(donnees_png)
+    finally:
+        if fichier_temp.exists():
+            try:
+                fichier_temp.unlink()
+            except OSError:
+                pass
+
+
+def _supprimer_si_existe(chemin_fichier):
+    """Supprime un ancien graphique PNG lorsqu'aucune donnée n'est disponible."""
+    chemin = Path(chemin_fichier)
+    if chemin.exists():
+        chemin.unlink()
 
 
 def generer_graphiques(
@@ -214,7 +249,7 @@ def generer_graphiques(
     locations_par_voiture,
     dossier_sortie=DOSSIER_GRAPHIQUES,
 ):
-    """Crée les 3 graphiques PNG uniquement si des données réelles existent."""
+    """Crée les 3 graphiques PNG depuis les données réelles (supprime les anciens si vide)."""
     dossier = Path(dossier_sortie)
     dossier.mkdir(parents=True, exist_ok=True)
 
@@ -225,54 +260,63 @@ def generer_graphiques(
     }
 
     # Graphique 1 : Répartition des locations par statut
+    nom_statuts = "locations_par_statut.png"
+    chemin_statuts = dossier / nom_statuts
     total_statuts = sum(ligne["nombre"] for ligne in repartition_statuts)
     if total_statuts > 0:
         etiquettes = [ligne["statut"] for ligne in repartition_statuts]
         valeurs = [ligne["nombre"] for ligne in repartition_statuts]
-        nom_fichier = "locations_par_statut.png"
         _creer_graphique_barres(
             etiquettes=etiquettes,
             valeurs=valeurs,
             titre="Répartition des locations par statut",
             axe_x="Statut de la location",
             axe_y="Nombre de locations",
-            chemin_fichier=dossier / nom_fichier,
+            chemin_fichier=chemin_statuts,
             couleur="#2563eb",
         )
-        fichiers["statuts"] = f"graphiques/{nom_fichier}"
+        fichiers["statuts"] = f"graphiques/{nom_statuts}"
+    else:
+        _supprimer_si_existe(chemin_statuts)
 
     # Graphique 2 : Nombre de voitures par catégorie
+    nom_categories = "voitures_par_categorie.png"
+    chemin_categories = dossier / nom_categories
     total_categories = sum(ligne["nombre"] for ligne in repartition_categories)
     if total_categories > 0:
         etiquettes = [ligne["categorie"] for ligne in repartition_categories]
         valeurs = [ligne["nombre"] for ligne in repartition_categories]
-        nom_fichier = "voitures_par_categorie.png"
         _creer_graphique_barres(
             etiquettes=etiquettes,
             valeurs=valeurs,
             titre="Nombre de voitures par catégorie",
             axe_x="Catégorie de voiture",
             axe_y="Nombre de voitures",
-            chemin_fichier=dossier / nom_fichier,
+            chemin_fichier=chemin_categories,
             couleur="#0f766e",
         )
-        fichiers["categories"] = f"graphiques/{nom_fichier}"
+        fichiers["categories"] = f"graphiques/{nom_categories}"
+    else:
+        _supprimer_si_existe(chemin_categories)
 
     # Graphique 3 : Nombre de locations par voiture
+    nom_voitures = "locations_par_voiture.png"
+    chemin_voitures = dossier / nom_voitures
     if len(locations_par_voiture) > 0:
         etiquettes = [ligne["immatriculation"] for ligne in locations_par_voiture]
         valeurs = [ligne["nombre_locations"] for ligne in locations_par_voiture]
-        nom_fichier = "locations_par_voiture.png"
         _creer_graphique_barres(
             etiquettes=etiquettes,
             valeurs=valeurs,
             titre="Nombre de locations par voiture",
             axe_x="Immatriculation",
             axe_y="Nombre de locations",
-            chemin_fichier=dossier / nom_fichier,
+            chemin_fichier=chemin_voitures,
             couleur="#d97706",
         )
-        fichiers["voitures"] = f"graphiques/{nom_fichier}"
+        fichiers["voitures"] = f"graphiques/{nom_voitures}"
+    else:
+        _supprimer_si_existe(chemin_voitures)
 
     return fichiers
 
@@ -282,27 +326,32 @@ def generer_graphiques(
 # =====================================================================
 
 def executer_analyse_complete(agence, dossier_sortie=DOSSIER_GRAPHIQUES):
-    """Assemble les calculs NumPy, les tableaux Pandas et les graphiques Matplotlib."""
-    # Lecture seule des objets métier existants
-    locations = agence.lister_locations()
-    voitures = agence.lister_voitures()
+    """Recharge depuis SQLite (si actif), calcule avec NumPy/Pandas et génère les PNG."""
+    with _VERROU_GRAPHIQUES:
+        # Source de vérité : recharger les données réelles depuis SQLite avant l'analyse
+        if getattr(agence, "_db", None) is not None:
+            agence._db.charger_agence(agence)
 
-    stats_locations = calculer_statistiques_locations(locations)
-    stats_voitures = calculer_statistiques_voitures(voitures)
+        # Lecture seule des objets métier existants
+        locations = agence.lister_locations()
+        voitures = agence.lister_voitures()
 
-    df_locations = creer_dataframe_locations(locations)
-    df_voitures = creer_dataframe_voitures(voitures)
+        stats_locations = calculer_statistiques_locations(locations)
+        stats_voitures = calculer_statistiques_voitures(voitures)
 
-    repartition_statuts = analyser_locations_par_statut(locations)
-    repartition_categories = analyser_voitures_par_categorie(voitures)
-    locations_par_voiture = analyser_locations_par_voiture(locations)
+        df_locations = creer_dataframe_locations(locations)
+        df_voitures = creer_dataframe_voitures(voitures)
 
-    graphiques = generer_graphiques(
-        repartition_statuts=repartition_statuts,
-        repartition_categories=repartition_categories,
-        locations_par_voiture=locations_par_voiture,
-        dossier_sortie=dossier_sortie,
-    )
+        repartition_statuts = analyser_locations_par_statut(locations)
+        repartition_categories = analyser_voitures_par_categorie(voitures)
+        locations_par_voiture = analyser_locations_par_voiture(locations)
+
+        graphiques = generer_graphiques(
+            repartition_statuts=repartition_statuts,
+            repartition_categories=repartition_categories,
+            locations_par_voiture=locations_par_voiture,
+            dossier_sortie=dossier_sortie,
+        )
 
     return {
         "stats_locations": stats_locations,

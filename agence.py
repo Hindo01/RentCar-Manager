@@ -49,11 +49,14 @@ class Agence:
         nom="RentCar Manager",
         adresse="Avenue Mohammed VI, Tétouan",
         telephone="0539000000",
+        db=None,
     ):
         self.id_agence = verifier_entier_positif(id_agence, "id_agence")
         self.nom = verifier_texte_non_vide(nom, "nom")
         self.adresse = verifier_texte_non_vide(adresse, "adresse")
         self.telephone = verifier_texte_non_vide(telephone, "telephone")
+        # Persistance SQLite optionnelle (None = mode mémoire pur pour les tests unitaires)
+        self._db = db
 
         # Collections en mémoire (dictionnaires protégés)
         self._voitures = {}     # immatriculation -> Voiture
@@ -71,6 +74,9 @@ class Agence:
         self._compteur_personnes = 0
         self._compteur_assurances = 0
         self._compteur_options = 0
+
+        if self._db is not None:
+            self._db.sauvegarder_agence(self)
 
     def prochain_id_personne(self):
         """Retourne un nouvel identifiant entier unique pour Client/Employe."""
@@ -99,7 +105,26 @@ class Agence:
             raise RuntimeError(
                 f"Une voiture avec l'immatriculation '{voiture.immatriculation}' existe déjà."
             )
+        if self._db is not None:
+            self._db.sauvegarder_voiture(self.id_agence, voiture)
         self._voitures[voiture.immatriculation] = voiture
+
+    def supprimer_voiture(self, immatriculation):
+        """Supprime une voiture uniquement si aucune location n'y est rattachée."""
+        voiture = self.chercher_voiture(immatriculation)
+        if voiture is None:
+            raise LookupError(f"Voiture introuvable : {immatriculation}")
+        if any(
+            loc.voiture.immatriculation == voiture.immatriculation
+            for loc in self._locations.values()
+        ):
+            raise RuntimeError(
+                f"Impossible de supprimer la voiture '{voiture.immatriculation}' : "
+                "elle figure dans l'historique des locations."
+            )
+        if self._db is not None:
+            self._db.supprimer_voiture(voiture.immatriculation)
+        del self._voitures[voiture.immatriculation]
 
     def chercher_voiture(self, immatriculation):
         """Recherche une voiture par sa plaque (insensible à la casse)."""
@@ -137,6 +162,8 @@ class Agence:
             voiture.categorie = convertir_enum(
                 modifications["categorie"], CategorieVoiture, "categorie"
             )
+        if self._db is not None:
+            self._db.sauvegarder_voiture(self.id_agence, voiture)
         return voiture
 
     def lister_voitures(self, categorie=None, carburant=None, disponible=None, recherche=None):
@@ -181,6 +208,8 @@ class Agence:
                 raise RuntimeError(
                     f"Un client avec le permis '{client.numero_permis}' existe déjà."
                 )
+        if self._db is not None:
+            self._db.sauvegarder_client(client)
         self._clients[client.id] = client
         self._compteur_personnes = max(self._compteur_personnes, client.id)
 
@@ -215,6 +244,8 @@ class Agence:
             if not est_date_valide(dt):
                 raise TypeError("date_obtention_permis doit être un objet date.")
             client.date_obtention_permis = dt
+        if self._db is not None:
+            self._db.sauvegarder_client(client)
         return client
 
     def lister_clients(self, recherche=None):
@@ -245,6 +276,8 @@ class Agence:
             raise RuntimeError(
                 f"Un employé avec le matricule '{employe.matricule}' existe déjà."
             )
+        if self._db is not None:
+            self._db.sauvegarder_employe(employe)
         self._employes[employe.matricule] = employe
         self._compteur_personnes = max(self._compteur_personnes, employe.id)
 
@@ -270,6 +303,8 @@ class Agence:
             employe.email = verifier_email(modifications["email"])
         if "poste" in modifications:
             employe.poste = verifier_texte_non_vide(modifications["poste"], "poste")
+        if self._db is not None:
+            self._db.sauvegarder_employe(employe)
         return employe
 
     def lister_employes(self, recherche=None):
@@ -298,6 +333,8 @@ class Agence:
             raise RuntimeError(
                 f"Une assurance avec l'id {assurance.id_assurance} existe déjà."
             )
+        if self._db is not None:
+            self._db.sauvegarder_assurance(self.id_agence, assurance)
         self._assurances[assurance.id_assurance] = assurance
         self._compteur_assurances = max(self._compteur_assurances, assurance.id_assurance)
 
@@ -319,6 +356,8 @@ class Agence:
             if not est_nombre_fini(prix) or prix < 0:
                 raise ValueError(f"Prix journalier d'assurance invalide : {prix}.")
             assurance.prix_journalier = float(prix)
+        if self._db is not None:
+            self._db.sauvegarder_assurance(self.id_agence, assurance)
         return assurance
 
     def lister_assurances(self):
@@ -332,6 +371,8 @@ class Agence:
             raise RuntimeError(
                 f"Une option avec l'id {option.id_option} existe déjà."
             )
+        if self._db is not None:
+            self._db.sauvegarder_option(self.id_agence, option)
         self._options[option.id_option] = option
         self._compteur_options = max(self._compteur_options, option.id_option)
 
@@ -361,6 +402,8 @@ class Agence:
             if not est_nombre_fini(prix) or prix < 0:
                 raise ValueError(f"Prix d'option invalide : {prix}.")
             option.prix = float(prix)
+        if self._db is not None:
+            self._db.sauvegarder_option(self.id_agence, option)
         return option
 
     def lister_options(self):
@@ -500,6 +543,9 @@ class Agence:
         location.confirmer_location()
         self._locations[reference] = location
         self.actualiser_disponibilite_voiture(voiture)
+        if self._db is not None:
+            self._db.sauvegarder_location(self.id_agence, location)
+            self._db.sauvegarder_voiture(self.id_agence, voiture)
         return location
 
     def chercher_location(self, reference):
@@ -526,6 +572,8 @@ class Agence:
             )
 
         facture = Facture.depuis_location(location)
+        if self._db is not None:
+            self._db.sauvegarder_facture(facture)
         location.facture = facture
         self._factures[location.reference] = facture
         return facture
@@ -579,6 +627,10 @@ class Agence:
         location.terminer_location()
         self._retours[location.reference] = retour
         self.actualiser_disponibilite_voiture(location.voiture)
+        if self._db is not None:
+            self._db.sauvegarder_retour(retour)
+            self._db.sauvegarder_location(self.id_agence, location)
+            self._db.sauvegarder_voiture(self.id_agence, location.voiture)
         return retour
 
     def retourner_voiture(
@@ -610,6 +662,9 @@ class Agence:
             raise LookupError(f"Location introuvable : {reference_location}")
         location.annuler_location()
         self.actualiser_disponibilite_voiture(location.voiture)
+        if self._db is not None:
+            self._db.sauvegarder_location(self.id_agence, location)
+            self._db.sauvegarder_voiture(self.id_agence, location.voiture)
         return location
 
     def historique_client(self, id_client):

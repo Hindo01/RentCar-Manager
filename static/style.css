@@ -635,22 +635,32 @@ tbody tr:hover {
 /* ---------- Pied de page ---------- */
 
 .footer {
-    padding: 14px 28px 22px;
+    padding: 16px 28px;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
     display: flex;
     justify-content: space-between;
+    align-items: center;
     gap: 12px;
     flex-wrap: wrap;
-    font-size: 0.82rem;
+    font-size: 0.8rem;
     color: var(--muted);
 }
 
+.footer-brand strong {
+    color: var(--text);
+}
+
 .footer a {
-    color: var(--primary);
+    color: var(--muted);
     text-decoration: none;
     font-weight: 600;
 }
 
-.footer a:hover { text-decoration: underline; }
+.footer a:hover {
+    color: var(--primary);
+    text-decoration: underline;
+}
 
 /* ---------- Responsive (tablette / mobile) ---------- */
 
@@ -687,13 +697,45 @@ tbody tr:hover {
     }
 }
 
-/* ---------- Section Analyse & Visualisation (Matplotlib) ---------- */
+/* ---------- Section Analyse & Visualisation (Dashboard) ---------- */
+
+.analytics-section {
+    margin-top: 26px;
+    padding-top: 22px;
+    border-top: 2px solid var(--border);
+}
+
+.section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+
+.section-header h2 {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--text);
+}
+
+.stats-grid-compact {
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
 
 .charts-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
     gap: 18px;
     margin-bottom: 18px;
+}
+
+.chart-card h3 {
+    font-size: 1rem;
+    font-weight: 700;
+    margin-bottom: 12px;
+    color: var(--text);
 }
 
 .chart-img {

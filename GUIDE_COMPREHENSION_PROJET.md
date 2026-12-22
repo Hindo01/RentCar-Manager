@@ -441,4 +441,38 @@ Objets métier (Agence)  ──►  NumPy & Pandas (calculs et tableaux)  ──
 17. **Pourquoi garder notre architecture POO ?**  
     Parce que la POO structure l'application, protège les données et facilite la maintenance ; NumPy/Pandas/Matplotlib sont juste des outils d'analyse complémentaires.
 18. **Quel est le rôle de chaque bibliothèque dans le projet ?**  
-    NumPy calcule (total, moyenne, min, max), Pandas organise/regroupe (`DataFrame`, `value_counts`, `groupby`), Matplotlib dessine les 3 graphiques PNG affichés par Flask.
+    NumPy calcule (total, moyenne, min, max), Pandas organise/regroupe (`DataFrame`, `value_counts`, `groupby`), Matplotlib dessine les 3 graphiques PNG affichés en bas du Dashboard (`/`).
+
+---
+
+## 14. Persistance SQLite (`database.py` — `rentcar.db`)
+
+### Pourquoi SQLite ?
+- Intégré nativement à Python (`import sqlite3`), aucune installation ni serveur externe requis.
+- Les données sont enregistrées sur le disque dans `rentcar.db` et **restent présentes après arrêt et redémarrage** de Flask.
+- Le fichier `rentcar.db` (ainsi que `*.db`, `*.sqlite`, `*.sqlite3`) est ignoré par Git (`.gitignore`).
+
+### Fonctionnement de `database.py`
+- La classe `BaseDeDonnees` initialise automatiquement les **11 tables relationnelles** au premier lancement (`CREATE TABLE IF NOT EXISTS ...`).
+- Chaque connexion exécute `PRAGMA foreign_keys = ON` pour faire respecter les clés étrangères, et ferme proprement la connexion dans un bloc `finally: connexion.close()` (évite les verrous de fichier sous Windows).
+- Toutes les requêtes utilisent des paramètres (`?`) afin d'empêcher les **injections SQL**.
+- Les erreurs `sqlite3.IntegrityError` et `sqlite3.Error` sont interceptées et transformées en `RuntimeError` propres.
+- **Séparation claire :** `Agence` continue de manipuler les vrais objets Python (`Voiture`, `Client`, `Employe`, `Location`, `Facture`, `Retour`, etc.) ; `database.py` assure uniquement la sauvegarde (`sauvegarder_*`, `supprimer_voiture`) et le rechargement (`charger_agence`).
+
+### Les 11 tables et leurs relations
+- `agence` (PK : `id_agence`)
+- `personnes` (PK : `id`, `type_personne` ∈ `{'CLIENT', 'EMPLOYE'}`)
+- `clients` (PK/FK : `id_personne` → `personnes.id`, `numero_permis` UNIQUE)
+- `employes` (PK/FK : `id_personne` → `personnes.id`, `matricule` UNIQUE)
+- `voitures` (PK : `immatriculation`, FK : `id_agence` → `agence.id_agence`)
+- `assurances` (PK : `id_assurance`, FK : `id_agence` → `agence.id_agence`)
+- `options_location` (PK : `id_option`, FK : `id_agence` → `agence.id_agence`)
+- `locations` (PK : `reference`, FK vers `agence`, `clients`, `voitures`, `employes`, `assurances`)
+- `lignes_options` (PK : `id_ligne` AUTOINCREMENT, FK vers `locations` et `options_location`)
+- `factures` (PK : `numero`, FK UNIQUE : `reference_location` → `locations.reference`)
+- `retours` (PK : `id_retour`, FK UNIQUE : `reference_location` → `locations.reference`)
+
+### Intégration dans le Dashboard
+- L'onglet indépendant « Analyse & Graphiques » a été retiré du menu latéral.
+- Les statistiques générales, les indicateurs NumPy et les 3 graphiques Matplotlib sont désormais affichés dans la section **Statistiques et visualisation** tout en bas du Dashboard (`/`).
+- Les informations techniques (EST Tétouan, RentCar Manager, technologies et liens API JSON `/enums`, `/stats`, `/voitures`, `/locations`) sont regroupées uniquement dans le footer commun (`templates/base.html`).

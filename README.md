@@ -14,8 +14,8 @@ Principe architectural : **les classes métier décident, Flask transmet.**
 
 ## Fonctionnalités principales
 
-1. **Dashboard** : statistiques calculées en temps réel depuis la mémoire (voitures, disponibles, louées, clients, employés, locations actives/terminées/annulées, retours, factures, revenus calculés hors annulées).
-2. **Voitures** : ajout, modification, recherche, filtrage (catégorie, carburant, disponibilité), plaque unique normalisée, prix protégé (`@property` / `@setter`, `math.isfinite()`).
+1. **Dashboard** : dernières locations, état de la flotte et section **Statistiques et visualisation** en bas de page (statistiques générales, indicateurs NumPy et 3 graphiques Matplotlib).
+2. **Voitures** : ajout, modification, suppression (si non présente dans l'historique des locations), recherche, filtrage (catégorie, carburant, disponibilité), plaque unique normalisée, prix protégé (`@property` / `@setter`, `math.isfinite()`).
 3. **Clients** : ajout, modification, recherche, unicité de l'identifiant et du numéro de permis, vérification de validité du permis (≤ 10 ans, date non future), historique individuel.
 4. **Employés** : ajout, modification, recherche, unicité de l'identifiant et du matricule, affectation obligatoire à chaque location.
 5. **Assurances & Options** : ajout et modification des formules d'assurance (tarif journalier) et des options (`journalier` ou `forfait`), tarifs figés au moment de la réservation.
@@ -40,16 +40,18 @@ Principe architectural : **les classes métier décident, Flask transmet.**
 ```text
 RentCar-Manager/
 ├── models.py                      # 10 classes métier, 3 Enum et validations
-├── agence.py                      # 11e classe : Agence (règles métier en mémoire)
+├── agence.py                      # 11e classe : Agence (règles métier + synchro SQLite)
+├── database.py                    # Persistance relationnelle SQLite (`rentcar.db`)
 ├── app.py                         # API REST Flask + routes HTML + injection Enum
 ├── analyse.py                     # Analyse en lecture seule (NumPy, Pandas, Matplotlib)
 ├── requirements.txt               # Flask, numpy, pandas, matplotlib
-├── .gitignore                     # Fichiers ignorés par Git
+├── .gitignore                     # Ignore .venv, __pycache__, *.db, rentcar.db
 ├── README.md                      # Présentation, installation, lancement et API
 ├── GUIDE_COMPREHENSION_PROJET.md  # Guide de soutenance, UML exact et Q&A oral
+├── rentcar.db                     # Base SQLite créée automatiquement au 1er lancement (ignorée par Git)
 ├── templates/
-│   ├── base.html                  # Squelette commun (sidebar, topbar, modale)
-│   ├── dashboard.html             # Tableau de bord
+│   ├── base.html                  # Squelette commun (sidebar, topbar, modale, footer)
+│   ├── dashboard.html             # Tableau de bord + section Statistiques et visualisation
 │   ├── voitures.html              # Gestion des voitures
 │   ├── clients.html               # Gestion des clients
 │   ├── employes.html              # Gestion des employés
@@ -57,8 +59,7 @@ RentCar-Manager/
 │   ├── assurances_options.html    # Catalogue assurances & options
 │   ├── retours.html               # Enregistrement et historique des retours
 │   ├── factures.html              # Récapitulatifs de factures
-│   ├── historique.html            # Archives des locations terminées/annulées
-│   └── analyse.html               # Statistiques, analyse et visualisation
+│   └── historique.html            # Archives des locations terminées/annulées
 ├── static/
 │   ├── style.css                  # Design responsive moderne (sans CDN externe)
 │   ├── app.js                     # JS natif (fetch, try/catch, response.ok, textContent)
@@ -66,6 +67,7 @@ RentCar-Manager/
 └── tests/
     ├── test_models.py             # Tests unitaires des modèles et Enum
     ├── test_agence.py             # Tests métier d'Agence
+    ├── test_database.py           # Tests SQLite, clés étrangères et persistance
     ├── test_api.py                # Tests API REST, pages HTML et scénario démo
     └── test_analyse.py            # Tests NumPy, Pandas, Matplotlib et routes d'analyse
 ```
@@ -96,15 +98,17 @@ python app.py
 
 Ouvrez ensuite **`http://127.0.0.1:5000`** dans votre navigateur.
 
-### Données de démonstration (en mémoire)
+### Persistance SQLite (`rentcar.db`)
 
-Recréées automatiquement à chaque redémarrage du serveur :
+Au premier lancement, `database.py` crée automatiquement `rentcar.db` et ses **11 tables relationnelles** (`agence`, `personnes`, `clients`, `employes`, `voitures`, `assurances`, `options_location`, `locations`, `lignes_options`, `factures`, `retours`) avec contraintes de clés étrangères (`PRAGMA foreign_keys = ON`) et y insère les données de démonstration :
 - **4 voitures** : `12345-A-1` (Dacia Sandero), `67890-B-1` (Renault Clio 5), `11223-C-1` (Peugeot 208), `44556-D-1` (Hyundai Tucson).
 - **2 clients** : Sara El Amrani (`id=1`), Youssef Bennani (`id=2`).
 - **2 employés** : Omar Tazi (`EMP-001`), Nadia Chraibi (`EMP-002`).
 - **2 assurances** : Standard (40 DH/j), Tous risques (80 DH/j).
 - **3 options** : GPS intégré (30 DH/j), Siège bébé (25 DH/j), Conducteur supplémentaire (150 DH forfait).
-- **2 locations** (dates dynamiques relatives à aujourd'hui) : `LOC-001` (terminée, avec facture et retour) et `LOC-002` (active aujourd'hui, avec facture).
+- **2 locations** (dates dynamiques relatives au 1er lancement) : `LOC-001` (terminée, avec facture et retour) et `LOC-002` (active, avec facture).
+
+Toutes les modifications suivantes sont **conservées après redémarrage**. Le fichier `rentcar.db` est exclu de Git via `.gitignore`.
 
 ## Tests automatiques
 
@@ -113,6 +117,7 @@ Sans avoir besoin de démarrer le serveur :
 ```bash
 python tests/test_models.py
 python tests/test_agence.py
+python tests/test_database.py
 python tests/test_api.py
 python tests/test_analyse.py
 ```
@@ -121,7 +126,7 @@ python tests/test_analyse.py
 
 | URL | Page |
 | --- | --- |
-| `/` | Dashboard |
+| `/` | Dashboard (avec section **Statistiques et visualisation** et graphiques en bas de page) |
 | `/ui/voitures` | Gestion des voitures |
 | `/ui/clients` | Gestion des clients |
 | `/ui/employes` | Gestion des employés |
@@ -130,7 +135,8 @@ python tests/test_analyse.py
 | `/ui/retours` | Retours de véhicules |
 | `/ui/factures` | Factures récapitulatives |
 | `/ui/historique` | Historique des locations |
-| `/ui/analyse` | Statistiques, analyse et visualisation (NumPy, Pandas, Matplotlib) |
+
+*(L'onglet Analyse a été retiré du menu latéral : les statistiques et graphiques sont intégrés directement en bas du Dashboard. Les routes `/ui/analyse` et `/analyse` restent accessibles techniquement.)*
 
 ## Routes de l'API REST (JSON)
 
@@ -142,6 +148,7 @@ python tests/test_analyse.py
 | `GET` | `/voitures/<immat>` | Consulter une voiture | `200`, `400`, `404` |
 | `POST` | `/voitures` | Ajouter une voiture | `201`, `400`, `409` |
 | `PUT` | `/voitures/<immat>` | Modifier une voiture | `200`, `400`, `404` |
+| `DELETE` | `/voitures/<immat>` | Supprimer une voiture non liée à une location | `200`, `400`, `404`, `409` |
 | `GET` | `/clients` | Lister/rechercher (`?q=`) | `200` |
 | `GET` | `/clients/<id>` | Consulter un client et son historique | `200`, `400`, `404` |
 | `POST` | `/clients` | Ajouter un client | `201`, `400`, `409` |
@@ -168,11 +175,11 @@ Le module `analyse.py` complète la couche POO **en lecture seule** (il ne modif
 
 - **NumPy** (`np.array`, `np.sum`, `np.mean`, `np.max`, `np.min`) : calcul du montant total, moyen, maximal et minimal des locations, ainsi que du prix journalier moyen/min/max des voitures.
 - **Pandas** (`pd.DataFrame`, `head`, `shape`, `value_counts`, `groupby`, `to_dict`) : répartition des locations par statut, répartition des voitures par catégorie, regroupement des locations par immatriculation et aperçu tabulaire des locations.
-- **Matplotlib** (`plt.figure`, `plt.bar`, `plt.title`, `plt.xlabel`, `plt.ylabel`, `plt.savefig`, `plt.close`) : génération de 3 graphiques en barres PNG dans `static/graphiques/` (`locations_par_statut.png`, `voitures_par_categorie.png`, `locations_par_voiture.png`), affichés dans `/ui/analyse`.
+- **Matplotlib** (`plt.figure`, `plt.bar`, `plt.title`, `plt.xlabel`, `plt.ylabel`, `plt.savefig`, `plt.close`) : génération de 3 graphiques en barres PNG dans `static/graphiques/` (`locations_par_statut.png`, `voitures_par_categorie.png`, `locations_par_voiture.png`), affichés directement en bas du Dashboard (`/`).
 
 ## Limites connues
 
-- **Stockage en mémoire** : toutes les données sont réinitialisées au redémarrage de Flask (conforme au cadre pédagogique POO/Flask).
+- **Base SQLite locale mono-fichier** : adaptée à un projet universitaire ou une petite agence (aucun serveur externe requis).
 - **Aucun paiement bancaire ni authentification** : `mode_paiement` est purement informatif et `Facture` est un récapitulatif financier.
 
 ## Guide de soutenance

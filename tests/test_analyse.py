@@ -4,7 +4,10 @@ Lancement : python tests/test_analyse.py
 """
 
 from datetime import date, timedelta
+import hashlib
 from pathlib import Path
+import re
+import sqlite3
 import sys
 import tempfile
 
@@ -125,29 +128,161 @@ def test_donnees_vides_et_generation_graphiques():
             chemin = Path(tmp) / nom_fichier
             assert chemin.exists() and chemin.stat().st_size > 0
 
+        # Si l'agence redevient vide, les anciens PNG obsolètes doivent être supprimés
+        res_apres_vide = analyse.executer_analyse_complete(ag_vide, dossier_sortie=tmp)
+        assert res_apres_vide["graphiques"] == {"statuts": None, "categories": None, "voitures": None}
+        for nom_fichier in (
+            "locations_par_statut.png",
+            "voitures_par_categorie.png",
+            "locations_par_voiture.png",
+        ):
+            assert not (Path(tmp) / nom_fichier).exists(), f"Ancien PNG non supprimé : {nom_fichier}"
+
+
+def _sha256(chemin):
+    return hashlib.sha256(Path(chemin).read_bytes()).hexdigest()
+
+
+def test_actualisation_reelle_png_et_anti_cache():
+    """Vérifie que chaque opération modifie réellement le contenu binaire des PNG."""
+    with tempfile.TemporaryDirectory() as tmp:
+        chemin_db = Path(tmp) / "refresh_test.db"
+        dossier_png = Path(tmp) / "graphiques"
+        dossier_png.mkdir(parents=True, exist_ok=True)
+
+        ancienne_agence = api_module.agence
+        ancienne_fn = api_module.actualiser_graphiques
+        try:
+            api_module.agence = api_module.initialiser_agence(
+                chemin_db=chemin_db, utiliser_db=True
+            )
+            api_module.actualiser_graphiques = lambda: analyse.executer_analyse_complete(
+                api_module.agence, dossier_sortie=dossier_png
+            )
+            cli = api_module.app.test_client()
+
+            p_statuts = dossier_png / "locations_par_statut.png"
+            p_cat = dossier_png / "voitures_par_categorie.png"
+            p_voi = dossier_png / "locations_par_voiture.png"
+
+            # 1. État initial + en-têtes anti-cache + versions ?v= distinctes
+            rep1 = cli.get("/")
+            rep2 = cli.get("/")
+            assert "no-store" in rep1.headers.get("Cache-Control", "")
+            assert "btn-refresh-analytics" in rep1.get_data(as_text=True)
+            v1 = re.findall(r"locations_par_statut\.png\?v=(\d+)", rep1.get_data(as_text=True))
+            v2 = re.findall(r"locations_par_statut\.png\?v=(\d+)", rep2.get_data(as_text=True))
+            assert v1 and v2 and v1[0] != v2[0], "Les paramètres ?v= doivent changer à chaque chargement"
+
+            h_stat_0 = _sha256(p_statuts)
+            h_cat_0 = _sha256(p_cat)
+            h_voi_0 = _sha256(p_voi)
+
+            # 2. Ajout d'une voiture LUXE -> voitures_par_categorie.png change
+            assert cli.post("/voitures", json={
+                "immatriculation": "99999-L-1", "marque": "Audi", "modele": "A6",
+                "annee": 2025, "prix_journalier": 700, "nombre_places": 5,
+                "type_carburant": "HYBRIDE", "categorie": "LUXE",
+            }).status_code == 201
+            h_cat_1 = _sha256(p_cat)
+            assert h_cat_1 != h_cat_0, "Ajout voiture n'a pas mis à jour voitures_par_categorie.png"
+
+            # 3. Modification de catégorie (LUXE -> UTILITAIRE) -> PNG change encore
+            assert cli.put("/voitures/99999-L-1", json={"categorie": "UTILITAIRE"}).status_code == 200
+            h_cat_2 = _sha256(p_cat)
+            assert h_cat_2 != h_cat_1, "Modification voiture n'a pas mis à jour voitures_par_categorie.png"
+
+            # 4. Création d'une location -> statuts & locations_par_voiture changent
+            rep_loc = cli.post("/locations", json={
+                "id_client": 1, "immatriculation": "99999-L-1", "matricule_employe": "EMP-001",
+                "date_debut": "2027-04-01", "date_fin": "2027-04-03",
+            })
+            assert rep_loc.status_code == 201
+            ref_loc = rep_loc.get_json()["reference"]
+            h_stat_1 = _sha256(p_statuts)
+            h_voi_1 = _sha256(p_voi)
+            assert h_stat_1 != h_stat_0, "Création location n'a pas mis à jour locations_par_statut.png"
+            assert h_voi_1 != h_voi_0, "Création location n'a pas mis à jour locations_par_voiture.png"
+
+            # 5. Enregistrement d'un retour -> locations_par_statut.png change
+            assert cli.post(f"/locations/{ref_loc}/retour", json={
+                "date_retour": "2027-04-03", "etat_vehicule": "Excellent", "observations": "RAS",
+            }).status_code == 201
+            h_stat_2 = _sha256(p_statuts)
+            assert h_stat_2 != h_stat_1, "Retour n'a pas mis à jour locations_par_statut.png"
+
+            # 6. Création puis annulation d'une location -> locations_par_statut.png change
+            rep_loc2 = cli.post("/locations", json={
+                "id_client": 2, "immatriculation": "12345-A-1", "matricule_employe": "EMP-001",
+                "date_debut": "2027-05-01", "date_fin": "2027-05-02",
+            })
+            assert rep_loc2.status_code == 201
+            ref_loc2 = rep_loc2.get_json()["reference"]
+            h_stat_3 = _sha256(p_statuts)
+            assert h_stat_3 != h_stat_2
+            assert cli.post(f"/locations/{ref_loc2}/annuler").status_code == 200
+            h_stat_4 = _sha256(p_statuts)
+            assert h_stat_4 != h_stat_3, "Annulation n'a pas mis à jour locations_par_statut.png"
+
+            # 7. Modification externe directe dans SQLite -> rechargée par GET /analyse
+            conn = sqlite3.connect(chemin_db)
+            try:
+                conn.execute(
+                    "INSERT INTO voitures (immatriculation, id_agence, marque, modele, annee, "
+                    "prix_journalier, disponible, nombre_places, type_carburant, categorie) "
+                    "VALUES ('88888-S-1', 1, 'Tesla', 'Model 3', 2025, 650.0, 1, 5, 'ELECTRIQUE', 'LUXE')"
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+            rep_an = cli.get("/analyse")
+            assert rep_an.status_code == 200
+            assert "no-store" in rep_an.headers.get("Cache-Control", "")
+            donnees = rep_an.get_json()
+            assert donnees["stats_voitures"]["nombre_voitures"] == 6
+            h_cat_3 = _sha256(p_cat)
+            assert h_cat_3 != h_cat_2, "Modification directe SQLite non reflétée dans le PNG"
+        finally:
+            api_module.agence = ancienne_agence
+            api_module.actualiser_graphiques = ancienne_fn
+
 
 def test_routes_flask_analyse_et_images():
-    api_module.agence = api_module.initialiser_agence()
-    cli = api_module.app.test_client()
+    with tempfile.TemporaryDirectory() as tmp:
+        api_module.agence = api_module.initialiser_agence(
+            chemin_db=Path(tmp) / "analyse_test.db", utiliser_db=True
+        )
+        cli = api_module.app.test_client()
 
-    rep_html = cli.get("/ui/analyse")
-    assert rep_html.status_code == 200
-    html = rep_html.get_data(as_text=True)
-    assert "locations_par_statut.png" in html
-    assert "voitures_par_categorie.png" in html
-    assert "locations_par_voiture.png" in html
+        # Dashboard intègre les 3 graphiques en bas de page
+        rep_dash = cli.get("/")
+        assert rep_dash.status_code == 200
+        html_dash = rep_dash.get_data(as_text=True)
+        assert "Statistiques et visualisation" in html_dash
+        assert "locations_par_statut.png" in html_dash
+        assert "voitures_par_categorie.png" in html_dash
+        assert "locations_par_voiture.png" in html_dash
 
-    # Les 3 images PNG doivent être servies correctement par Flask
-    for img in ("locations_par_statut.png", "voitures_par_categorie.png", "locations_par_voiture.png"):
-        r = cli.get(f"/static/graphiques/{img}")
-        assert r.status_code == 200
-        assert r.content_type == "image/png"
+        rep_html = cli.get("/ui/analyse")
+        assert rep_html.status_code == 200
+        html = rep_html.get_data(as_text=True)
+        assert "locations_par_statut.png" in html
+        assert "voitures_par_categorie.png" in html
+        assert "locations_par_voiture.png" in html
 
-    rep_json = cli.get("/analyse")
-    assert rep_json.status_code == 200
-    donnees = rep_json.get_json()
-    assert donnees["stats_locations"]["nombre_locations"] == 2
-    assert donnees["stats_voitures"]["nombre_voitures"] == 4
+        # Les 3 images PNG doivent être servies correctement par Flask sans cache
+        for img in ("locations_par_statut.png", "voitures_par_categorie.png", "locations_par_voiture.png"):
+            with cli.get(f"/static/graphiques/{img}") as r:
+                assert r.status_code == 200
+                assert r.content_type == "image/png"
+                assert "no-store" in r.headers.get("Cache-Control", "")
+
+        rep_json = cli.get("/analyse")
+        assert rep_json.status_code == 200
+        donnees = rep_json.get_json()
+        assert donnees["stats_locations"]["nombre_locations"] == 2
+        assert donnees["stats_voitures"]["nombre_voitures"] == 4
 
 
 def test_architecture_uml_intacte():
@@ -166,6 +301,7 @@ if __name__ == "__main__":
     test_numpy_calculs_et_lecture_seule()
     test_pandas_dataframes_et_regroupements()
     test_donnees_vides_et_generation_graphiques()
+    test_actualisation_reelle_png_et_anti_cache()
     test_routes_flask_analyse_et_images()
     test_architecture_uml_intacte()
     print("test_analyse.py : tous les tests passent !")

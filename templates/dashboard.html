@@ -1,47 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Dashboard — RentCar Manager{% endblock %}
 {% block heading %}Tableau de bord{% endblock %}
-{% block subtitle %}Statistiques calculées en temps réel depuis les données en mémoire{% endblock %}
 
 {% block content %}
-<section class="stats-grid" aria-label="Statistiques principales">
-    <article class="stat-card">
-        <span class="stat-label">Voitures</span>
-        <strong class="stat-value" id="stat-total-voitures">0</strong>
-        <span class="stat-hint" id="stat-hint-flotte">—</span>
-    </article>
-    <article class="stat-card stat-success">
-        <span class="stat-label">Disponibles aujourd'hui</span>
-        <strong class="stat-value" id="stat-voitures-dispo">0</strong>
-        <span class="stat-hint" id="stat-hint-louees">—</span>
-    </article>
-    <article class="stat-card">
-        <span class="stat-label">Clients</span>
-        <strong class="stat-value" id="stat-total-clients">0</strong>
-        <span class="stat-hint">Permis suivis</span>
-    </article>
-    <article class="stat-card">
-        <span class="stat-label">Employés</span>
-        <strong class="stat-value" id="stat-total-employes">0</strong>
-        <span class="stat-hint">Responsables de contrats</span>
-    </article>
-    <article class="stat-card stat-primary">
-        <span class="stat-label">Locations actives</span>
-        <strong class="stat-value" id="stat-locations-actives">0</strong>
-        <span class="stat-hint" id="stat-hint-loc">—</span>
-    </article>
-    <article class="stat-card stat-warning">
-        <span class="stat-label">Retours &amp; Factures</span>
-        <strong class="stat-value stat-value-sm" id="stat-retours-factures">0 / 0</strong>
-        <span class="stat-hint">Retours enregistrés / factures</span>
-    </article>
-    <article class="stat-card">
-        <span class="stat-label">Revenus calculés</span>
-        <strong class="stat-value stat-value-sm" id="stat-revenus">0.00 DH</strong>
-        <span class="stat-hint">Hors locations annulées</span>
-    </article>
-</section>
-
 <div class="grid-2">
     <section class="card">
         <div class="card-header">
@@ -86,4 +47,113 @@
         </div>
     </section>
 </div>
+
+<!-- Section intégrée en bas du Dashboard : Statistiques et visualisation -->
+<section class="analytics-section" id="statistiques-visualisation" aria-labelledby="titre-stats-visu">
+    <div class="section-header">
+        <h2 id="titre-stats-visu">Statistiques et visualisation</h2>
+        <div class="btn-group">
+            <button type="button" id="btn-refresh-analytics" class="btn btn-secondary btn-sm">Actualiser</button>
+        </div>
+    </div>
+
+    <!-- A. Statistiques générales -->
+    <div class="stats-grid" aria-label="Statistiques générales">
+        <article class="stat-card">
+            <span class="stat-label">Total voitures</span>
+            <strong class="stat-value" id="stat-total-voitures">{{ analyse.stats_voitures.nombre_voitures }}</strong>
+            <span class="stat-hint" id="stat-hint-flotte">—</span>
+        </article>
+        <article class="stat-card">
+            <span class="stat-label">Total clients</span>
+            <strong class="stat-value" id="stat-total-clients">0</strong>
+            <span class="stat-hint">Enregistrés</span>
+        </article>
+        <article class="stat-card">
+            <span class="stat-label">Total employés</span>
+            <strong class="stat-value" id="stat-total-employes">0</strong>
+            <span class="stat-hint">Responsables</span>
+        </article>
+        <article class="stat-card stat-primary">
+            <span class="stat-label">Total locations</span>
+            <strong class="stat-value" id="stat-total-locations">{{ analyse.stats_locations.nombre_locations }}</strong>
+            <span class="stat-hint" id="stat-hint-retours">—</span>
+        </article>
+        <article class="stat-card stat-success">
+            <span class="stat-label">Locations actives</span>
+            <strong class="stat-value" id="stat-locations-actives">0</strong>
+            <span class="stat-hint">En cours</span>
+        </article>
+        <article class="stat-card">
+            <span class="stat-label">Locations terminées</span>
+            <strong class="stat-value" id="stat-locations-terminees">0</strong>
+            <span class="stat-hint">Archivées</span>
+        </article>
+        <article class="stat-card stat-warning">
+            <span class="stat-label">Locations annulées</span>
+            <strong class="stat-value" id="stat-locations-annulees">0</strong>
+            <span class="stat-hint">Exclues du CA</span>
+        </article>
+        <article class="stat-card stat-primary">
+            <span class="stat-label">Chiffre d'affaires</span>
+            <strong class="stat-value stat-value-sm" id="stat-revenus">0.00 DH</strong>
+            <span class="stat-hint">Hors locations annulées</span>
+        </article>
+    </div>
+
+    <!-- Indicateurs numériques complémentaires (NumPy) -->
+    <div class="stats-grid stats-grid-compact" aria-label="Indicateurs NumPy">
+        <article class="stat-card">
+            <span class="stat-label">Montant moyen / location</span>
+            <strong class="stat-value stat-value-sm" id="stat-montant-moyen">{{ "%.2f"|format(analyse.stats_locations.montant_moyen) }} DH</strong>
+            <span class="stat-hint" id="stat-hint-montants">Min : {{ "%.2f"|format(analyse.stats_locations.montant_min) }} · Max : {{ "%.2f"|format(analyse.stats_locations.montant_max) }}</span>
+        </article>
+        <article class="stat-card">
+            <span class="stat-label">Prix journalier moyen</span>
+            <strong class="stat-value stat-value-sm" id="stat-prix-moyen">{{ "%.2f"|format(analyse.stats_voitures.prix_moyen) }} DH</strong>
+            <span class="stat-hint" id="stat-hint-prix">Min : {{ "%.2f"|format(analyse.stats_voitures.prix_min) }} · Max : {{ "%.2f"|format(analyse.stats_voitures.prix_max) }}</span>
+        </article>
+        <article class="stat-card">
+            <span class="stat-label">Retours &amp; Factures</span>
+            <strong class="stat-value stat-value-sm" id="stat-retours-factures">0 / 0</strong>
+            <span class="stat-hint">Retours / factures émis</span>
+        </article>
+    </div>
+
+    <!-- B. Graphiques Matplotlib -->
+    <div class="charts-grid" aria-label="Graphiques Matplotlib">
+        <article class="card chart-card" id="card-chart-statuts">
+            <h3>Locations par statut</h3>
+            {% if analyse.graphiques.statuts %}
+            <img class="chart-img" id="chart-statuts"
+                 src="{{ url_for('static', filename=analyse.graphiques.statuts) }}?v={{ horodatage }}"
+                 alt="Graphique en barres : répartition des locations par statut">
+            {% else %}
+            <p class="chart-empty" id="chart-statuts-empty">Aucune location disponible pour générer ce graphique.</p>
+            {% endif %}
+        </article>
+
+        <article class="card chart-card" id="card-chart-categories">
+            <h3>Voitures par catégorie</h3>
+            {% if analyse.graphiques.categories %}
+            <img class="chart-img" id="chart-categories"
+                 src="{{ url_for('static', filename=analyse.graphiques.categories) }}?v={{ horodatage }}"
+                 alt="Graphique en barres : nombre de voitures par catégorie">
+            {% else %}
+            <p class="chart-empty" id="chart-categories-empty">Aucune voiture disponible pour générer ce graphique.</p>
+            {% endif %}
+        </article>
+
+        <article class="card chart-card" id="card-chart-voitures">
+            <h3>Nombre de locations par voiture</h3>
+            {% if analyse.graphiques.voitures %}
+            <img class="chart-img" id="chart-voitures"
+                 src="{{ url_for('static', filename=analyse.graphiques.voitures) }}?v={{ horodatage }}"
+                 alt="Graphique en barres : nombre de locations par voiture">
+            {% else %}
+            <p class="chart-empty" id="chart-voitures-empty">Aucune location enregistrée pour comparer les voitures.</p>
+            {% endif %}
+        </article>
+    </div>
+</section>
 {% endblock %}
