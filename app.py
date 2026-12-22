@@ -174,6 +174,7 @@ def voiture_en_dict(v):
         "annee": v.annee,
         "prix_journalier": v.prix_journalier,
         "disponible": v.disponible,
+        "statut": agence.statut_voiture(v),
         "nombre_places": v.nombre_places,
         "type_carburant": v.type_carburant.value,
         "categorie": v.categorie.value,
@@ -227,7 +228,7 @@ def option_en_dict(o):
 
 
 def facture_en_dict(f):
-    return {
+    donnees = {
         "numero": f.numero,
         "reference_location": f.reference_location,
         "date_emission": f.date_emission.isoformat(),
@@ -236,7 +237,37 @@ def facture_en_dict(f):
         "montant_options": f.montant_options,
         "montant_total": f.montant_total,
         "details_options": f.details_options,
+        "agence": {
+            "nom": agence.nom,
+            "adresse": agence.adresse,
+            "telephone": agence.telephone,
+        },
     }
+    loc = agence.chercher_location(f.reference_location)
+    if loc is not None:
+        donnees["client"] = {
+            "id": loc.client.id,
+            "nom_complet": loc.client.nom_complet(),
+            "telephone": loc.client.telephone,
+            "email": loc.client.email,
+            "numero_permis": loc.client.numero_permis,
+        }
+        donnees["location"] = {
+            "reference": loc.reference,
+            "date_debut": loc.date_debut.isoformat(),
+            "date_fin": loc.date_fin.isoformat(),
+            "duree": loc.calculer_duree(),
+            "mode_paiement": loc.mode_paiement,
+            "voiture_libelle": f"{loc.voiture.marque} {loc.voiture.modele}",
+            "immatriculation": loc.voiture.immatriculation,
+            "categorie": loc.voiture.categorie.value,
+            "tarif_voiture_applique": loc.tarif_voiture_applique,
+            "nom_assurance": loc.assurance.nom if loc.assurance else None,
+            "tarif_assurance_applique": loc.tarif_assurance_applique,
+            "employe_matricule": loc.employe.matricule,
+            "employe_nom": loc.employe.nom_complet(),
+        }
+    return donnees
 
 
 def retour_en_dict(r):
@@ -427,6 +458,25 @@ def page_factures():
     return render_template("factures.html", page_active="factures")
 
 
+@app.route("/ui/factures/<reference_location>", methods=["GET"])
+def page_facture_imprimable(reference_location):
+    """Affiche une facture complète au format A4 imprimable / exportable en PDF."""
+    try:
+        facture = agence.chercher_facture(reference_location)
+        if facture is None:
+            raise LookupError(f"Facture introuvable pour la location : {reference_location}")
+        location = agence.chercher_location(facture.reference_location)
+    except (LookupError, ValueError) as erreur:
+        return jsonify({"erreur": str(erreur)}), 404
+
+    return render_template(
+        "facture_print.html",
+        facture=facture,
+        location=location,
+        agence=agence,
+    )
+
+
 @app.route("/ui/historique", methods=["GET"])
 def page_historique():
     return render_template("historique.html", page_active="historique")
@@ -463,6 +513,7 @@ def lister_voitures():
     categorie = request.args.get("categorie")
     carburant = request.args.get("carburant")
     recherche = request.args.get("q")
+    statut_param = request.args.get("statut")
     dispo_param = request.args.get("disponible")
     disponible = None
 
@@ -481,6 +532,7 @@ def lister_voitures():
             carburant=carburant,
             disponible=disponible,
             recherche=recherche,
+            statut=statut_param,
         )
     except (ValueError, TypeError) as erreur:
         return reponse_erreur(erreur)
@@ -618,6 +670,16 @@ def modifier_client(raw_id):
     return jsonify(client_en_dict(client)), 200
 
 
+@app.route("/clients/<raw_id>", methods=["DELETE"])
+def supprimer_client(raw_id):
+    try:
+        id_client = lire_entier_url(raw_id, "id_client")
+        agence.supprimer_client(id_client)
+    except (RuntimeError, LookupError, ValueError) as erreur:
+        return reponse_erreur(erreur)
+    return jsonify({"message": f"Client #{id_client} supprimé."}), 200
+
+
 # =====================================================================
 # API REST — EMPLOYÉS
 # =====================================================================
@@ -675,6 +737,15 @@ def modifier_employe(matricule):
     return jsonify(employe_en_dict(employe)), 200
 
 
+@app.route("/employes/<matricule>", methods=["DELETE"])
+def supprimer_employe(matricule):
+    try:
+        agence.supprimer_employe(matricule)
+    except (RuntimeError, LookupError, ValueError) as erreur:
+        return reponse_erreur(erreur)
+    return jsonify({"message": f"Employé {normaliser_code(matricule)} supprimé."}), 200
+
+
 # =====================================================================
 # API REST — ASSURANCES ET OPTIONS
 # =====================================================================
@@ -727,6 +798,16 @@ def modifier_assurance(raw_id):
     return jsonify(assurance_en_dict(assurance)), 200
 
 
+@app.route("/assurances/<raw_id>", methods=["DELETE"])
+def supprimer_assurance(raw_id):
+    try:
+        id_ass = lire_entier_url(raw_id, "id_assurance")
+        agence.supprimer_assurance(id_ass)
+    except (RuntimeError, LookupError, ValueError) as erreur:
+        return reponse_erreur(erreur)
+    return jsonify({"message": f"Assurance #{id_ass} supprimée."}), 200
+
+
 @app.route("/options", methods=["GET"])
 def lister_options():
     return jsonify([option_en_dict(o) for o in agence.lister_options()]), 200
@@ -776,6 +857,16 @@ def modifier_option(raw_id):
     return jsonify(option_en_dict(option)), 200
 
 
+@app.route("/options/<raw_id>", methods=["DELETE"])
+def supprimer_option(raw_id):
+    try:
+        id_opt = lire_entier_url(raw_id, "id_option")
+        agence.supprimer_option(id_opt)
+    except (RuntimeError, LookupError, ValueError) as erreur:
+        return reponse_erreur(erreur)
+    return jsonify({"message": f"Option #{id_opt} supprimée."}), 200
+
+
 # =====================================================================
 # API REST — LOCATIONS, FACTURES ET RETOURS
 # =====================================================================
@@ -822,13 +913,13 @@ def creer_location():
         if employe is None:
             raise LookupError(f"Employé introuvable : {matricule}")
 
-        assurance = None
         id_ass = corps.get("id_assurance")
-        if id_ass is not None and id_ass != "":
-            id_ass_val = lire_entier_json(id_ass, "id_assurance")
-            assurance = agence.chercher_assurance(id_ass_val)
-            if assurance is None:
-                raise LookupError(f"Assurance introuvable : {id_ass_val}")
+        if id_ass is None or id_ass == "":
+            raise ValueError("Une assurance est obligatoire pour toute nouvelle location.")
+        id_ass_val = lire_entier_json(id_ass, "id_assurance")
+        assurance = agence.chercher_assurance(id_ass_val)
+        if assurance is None:
+            raise LookupError(f"Assurance introuvable : {id_ass_val}")
 
         debut = lire_date(corps["date_debut"], "date_debut")
         fin = lire_date(corps["date_fin"], "date_fin")
@@ -850,6 +941,63 @@ def creer_location():
         return reponse_erreur(erreur)
 
     return jsonify(location_en_dict(location)), 201
+
+
+@app.route("/locations/<reference>", methods=["PUT"])
+def modifier_location(reference):
+    corps, err = lire_corps_json()
+    if err:
+        return jsonify({"erreur": err}), 400
+
+    try:
+        voiture = None
+        if "immatriculation" in corps:
+            immat = normaliser_code(corps["immatriculation"], "immatriculation")
+            voiture = agence.chercher_voiture(immat)
+            if voiture is None:
+                raise LookupError(f"Voiture introuvable : {immat}")
+
+        date_debut = (
+            lire_date(corps["date_debut"], "date_debut")
+            if "date_debut" in corps else None
+        )
+        date_fin = (
+            lire_date(corps["date_fin"], "date_fin")
+            if "date_fin" in corps else None
+        )
+
+        assurance_fournie = "id_assurance" in corps
+        assurance = None
+        if assurance_fournie:
+            id_ass = corps["id_assurance"]
+            if id_ass is None or id_ass == "":
+                raise ValueError("Une assurance est obligatoire pour toute location.")
+            id_ass_val = lire_entier_json(id_ass, "id_assurance")
+            assurance = agence.chercher_assurance(id_ass_val)
+            if assurance is None:
+                raise LookupError(f"Assurance introuvable : {id_ass_val}")
+
+        options = (
+            extraire_couples_options(corps["options"])
+            if "options" in corps else None
+        )
+        mode_paiement = corps.get("mode_paiement")
+
+        location = agence.modifier_location(
+            reference=reference,
+            voiture=voiture,
+            date_debut=date_debut,
+            date_fin=date_fin,
+            assurance=assurance,
+            assurance_fournie=assurance_fournie,
+            options=options,
+            mode_paiement=mode_paiement,
+        )
+        actualiser_graphiques()
+    except (RuntimeError, LookupError, TypeError, ValueError) as erreur:
+        return reponse_erreur(erreur)
+
+    return jsonify(location_en_dict(location)), 200
 
 
 @app.route("/locations/<reference>/annuler", methods=["POST"])
@@ -959,6 +1107,7 @@ def obtenir_analyse_json():
         "repartition_categories": resultat["repartition_categories"],
         "locations_par_voiture": resultat["locations_par_voiture"],
         "graphiques": resultat["graphiques"],
+        "graphiques_interactifs": resultat["graphiques_interactifs"],
         "horodatage": time.time_ns(),
     }), 200
 

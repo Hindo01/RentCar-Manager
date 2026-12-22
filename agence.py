@@ -166,7 +166,7 @@ class Agence:
             self._db.sauvegarder_voiture(self.id_agence, voiture)
         return voiture
 
-    def lister_voitures(self, categorie=None, carburant=None, disponible=None, recherche=None):
+    def lister_voitures(self, categorie=None, carburant=None, disponible=None, recherche=None, statut=None):
         """Retourne les voitures filtrées selon les critères fournis."""
         resultat = list(self._voitures.values())
         if categorie is not None and str(categorie).strip():
@@ -177,6 +177,19 @@ class Agence:
             resultat = [v for v in resultat if v.type_carburant == cible]
         if disponible is not None:
             resultat = [v for v in resultat if v.disponible is disponible]
+        if statut is not None and str(statut).strip():
+            cle = str(statut).strip().lower().replace("é", "e")
+            correspondances = {
+                "disponible": "Disponible",
+                "reservee": "Réservée",
+                "louee": "Louée",
+            }
+            if cle not in correspondances:
+                raise ValueError(
+                    f"Statut voiture invalide : {statut!r} (attendu : Disponible, Réservée, Louée)."
+                )
+            cible_statut = correspondances[cle]
+            resultat = [v for v in resultat if self.statut_voiture(v) == cible_statut]
         if recherche is not None and str(recherche).strip():
             terme = str(recherche).strip().lower()
             resultat = [
@@ -248,6 +261,23 @@ class Agence:
             self._db.sauvegarder_client(client)
         return client
 
+    def supprimer_client(self, id_client):
+        """Supprime un client uniquement s'il ne figure dans aucune location."""
+        client = self.chercher_client(id_client)
+        if client is None:
+            raise LookupError(f"Client introuvable : {id_client}")
+        nb_locations = sum(
+            1 for loc in self._locations.values() if loc.client.id == client.id
+        )
+        if nb_locations > 0:
+            raise RuntimeError(
+                f"Impossible de supprimer le client '{client.nom_complet()}' : "
+                f"il est rattaché à {nb_locations} location(s) dans l'historique."
+            )
+        if self._db is not None:
+            self._db.supprimer_client(client.id)
+        del self._clients[client.id]
+
     def lister_clients(self, recherche=None):
         """Retourne les clients, filtrables par nom, prénom, email ou permis."""
         resultat = list(self._clients.values())
@@ -307,6 +337,24 @@ class Agence:
             self._db.sauvegarder_employe(employe)
         return employe
 
+    def supprimer_employe(self, matricule):
+        """Supprime un employé uniquement s'il ne figure dans aucune location."""
+        employe = self.chercher_employe(matricule)
+        if employe is None:
+            raise LookupError(f"Employé introuvable : {matricule}")
+        nb_locations = sum(
+            1 for loc in self._locations.values()
+            if loc.employe.matricule == employe.matricule
+        )
+        if nb_locations > 0:
+            raise RuntimeError(
+                f"Impossible de supprimer l'employé '{employe.matricule}' : "
+                f"il est rattaché à {nb_locations} location(s) dans l'historique."
+            )
+        if self._db is not None:
+            self._db.supprimer_employe(employe.id)
+        del self._employes[employe.matricule]
+
     def lister_employes(self, recherche=None):
         """Retourne les employés, filtrables par matricule, nom, prénom ou poste."""
         resultat = list(self._employes.values())
@@ -360,6 +408,25 @@ class Agence:
             self._db.sauvegarder_assurance(self.id_agence, assurance)
         return assurance
 
+    def supprimer_assurance(self, id_assurance):
+        """Supprime une assurance uniquement si aucune location ne la référence."""
+        assurance = self.chercher_assurance(id_assurance)
+        if assurance is None:
+            raise LookupError(f"Assurance introuvable : {id_assurance}")
+        nb_locations = sum(
+            1 for loc in self._locations.values()
+            if loc.assurance is not None
+            and loc.assurance.id_assurance == assurance.id_assurance
+        )
+        if nb_locations > 0:
+            raise RuntimeError(
+                f"Impossible de supprimer l'assurance '{assurance.nom}' : "
+                f"elle est utilisée dans {nb_locations} location(s) de l'historique."
+            )
+        if self._db is not None:
+            self._db.supprimer_assurance(assurance.id_assurance)
+        del self._assurances[assurance.id_assurance]
+
     def lister_assurances(self):
         return list(self._assurances.values())
 
@@ -406,6 +473,24 @@ class Agence:
             self._db.sauvegarder_option(self.id_agence, option)
         return option
 
+    def supprimer_option(self, id_option):
+        """Supprime une option uniquement si aucune location ne la référence."""
+        option = self.chercher_option(id_option)
+        if option is None:
+            raise LookupError(f"Option introuvable : {id_option}")
+        nb_utilisations = sum(
+            1 for loc in self._locations.values()
+            if any(l.option.id_option == option.id_option for l in loc.lignes_options)
+        )
+        if nb_utilisations > 0:
+            raise RuntimeError(
+                f"Impossible de supprimer l'option '{option.nom}' : "
+                f"elle est utilisée dans {nb_utilisations} location(s) de l'historique."
+            )
+        if self._db is not None:
+            self._db.supprimer_option(option.id_option)
+        del self._options[option.id_option]
+
     def lister_options(self):
         return list(self._options.values())
 
@@ -413,11 +498,12 @@ class Agence:
     # DISPONIBILITÉ, LOCATIONS, FACTURES ET RETOURS
     # =================================================================
 
-    def verifier_disponibilite(self, voiture, date_debut, date_fin):
+    def verifier_disponibilite(self, voiture, date_debut, date_fin, exclure_reference=None):
         """Vérifie qu'aucune location active ne chevauche [date_debut, date_fin].
 
         Deux périodes se chevauchent si et seulement si :
             location.date_debut <= date_fin  ET  date_debut <= location.date_fin
+        `exclure_reference` permet d'ignorer la location en cours de modification.
         """
         if not isinstance(voiture, Voiture):
             raise TypeError("Le paramètre 'voiture' doit être une Voiture.")
@@ -428,7 +514,14 @@ class Agence:
                 f"Dates invalides : la fin ({date_fin}) précède le début ({date_debut})."
             )
 
+        ref_exclue = (
+            normaliser_code(exclure_reference, "exclure_reference")
+            if exclure_reference is not None else None
+        )
+
         for location in self._locations.values():
+            if ref_exclue is not None and location.reference == ref_exclue:
+                continue
             if location.voiture.immatriculation != voiture.immatriculation:
                 continue
             if location.statut != StatutLocation.ACTIVE:
@@ -437,16 +530,30 @@ class Agence:
                 return False
         return True
 
-    def actualiser_disponibilite_voiture(self, voiture, jour=None):
-        """Met à jour `voiture.disponible` selon les locations actives à la date donnée."""
+    def statut_voiture(self, voiture, jour=None):
+        """Calcule dynamiquement le statut affiché d'une voiture : Louée, Réservée ou Disponible.
+
+        Sans modifier l'attribut booléen `disponible` ni ajouter d'Enum :
+        - 'Louée' : location ACTIVE couvrant `jour`.
+        - 'Réservée' : location ACTIVE future (`date_debut > jour`).
+        - 'Disponible' : aucune location ACTIVE en cours ni à venir.
+        """
         cible = jour or date.today()
-        occupee = any(
-            loc.voiture.immatriculation == voiture.immatriculation
-            and loc.statut == StatutLocation.ACTIVE
-            and loc.date_debut <= cible <= loc.date_fin
-            for loc in self._locations.values()
-        )
-        voiture.disponible = not occupee
+        a_future = False
+        for loc in self._locations.values():
+            if loc.voiture.immatriculation != voiture.immatriculation:
+                continue
+            if loc.statut != StatutLocation.ACTIVE:
+                continue
+            if loc.date_debut <= cible <= loc.date_fin:
+                return "Louée"
+            if loc.date_debut > cible:
+                a_future = True
+        return "Réservée" if a_future else "Disponible"
+
+    def actualiser_disponibilite_voiture(self, voiture, jour=None):
+        """Met à jour `voiture.disponible` selon le statut dynamique calculé."""
+        voiture.disponible = self.statut_voiture(voiture, jour) == "Disponible"
         return voiture.disponible
 
     def creer_location(
@@ -479,13 +586,14 @@ class Agence:
                 f"Employé introuvable dans l'agence : {employe.matricule}."
             )
 
-        if assurance is not None:
-            if not isinstance(assurance, Assurance):
-                raise TypeError("Le paramètre 'assurance' doit être une Assurance.")
-            if assurance.id_assurance not in self._assurances:
-                raise LookupError(
-                    f"Assurance introuvable dans l'agence : {assurance.id_assurance}."
-                )
+        if assurance is None:
+            raise ValueError("Une assurance est obligatoire pour toute nouvelle location.")
+        if not isinstance(assurance, Assurance):
+            raise TypeError("Le paramètre 'assurance' doit être une Assurance.")
+        if assurance.id_assurance not in self._assurances:
+            raise LookupError(
+                f"Assurance introuvable dans l'agence : {assurance.id_assurance}."
+            )
 
         if not est_date_valide(date_debut) or not est_date_valide(date_fin):
             raise TypeError("date_debut et date_fin doivent être des objets date.")
@@ -546,6 +654,149 @@ class Agence:
         if self._db is not None:
             self._db.sauvegarder_location(self.id_agence, location)
             self._db.sauvegarder_voiture(self.id_agence, voiture)
+        return location
+
+    def modifier_location(
+        self,
+        reference,
+        voiture=None,
+        date_debut=None,
+        date_fin=None,
+        assurance=None,
+        assurance_fournie=False,
+        options=None,
+        mode_paiement=None,
+    ):
+        """Modifie une location active non facturée en vérifiant tous les conflits."""
+        from models import MODES_PAIEMENT_AUTORISES
+
+        location = self.chercher_location(reference)
+        if location is None:
+            raise LookupError(f"Location introuvable : {reference}")
+        if location.statut != StatutLocation.ACTIVE:
+            raise RuntimeError(
+                f"Impossible de modifier la location {location.reference} "
+                f"(statut actuel : {location.statut.value})."
+            )
+        if location.facture is not None or location.reference in self._factures:
+            raise RuntimeError(
+                f"Impossible de modifier la location {location.reference} : "
+                "une facture a déjà été émise."
+            )
+
+        ancienne_voiture = location.voiture
+        nouvelle_voiture = voiture if voiture is not None else location.voiture
+        if not isinstance(nouvelle_voiture, Voiture):
+            raise TypeError("Le paramètre 'voiture' doit être une Voiture.")
+        if nouvelle_voiture.immatriculation not in self._voitures:
+            raise LookupError(
+                f"Voiture introuvable dans l'agence : {nouvelle_voiture.immatriculation}."
+            )
+
+        nouveau_debut = date_debut if date_debut is not None else location.date_debut
+        nouvelle_fin = date_fin if date_fin is not None else location.date_fin
+        if not est_date_valide(nouveau_debut) or not est_date_valide(nouvelle_fin):
+            raise TypeError("date_debut et date_fin doivent être des objets date.")
+        if nouvelle_fin < nouveau_debut:
+            raise ValueError(
+                f"Dates invalides : la fin ({nouvelle_fin}) précède le début ({nouveau_debut})."
+            )
+
+        if not location.client.verifier_validite_permis(nouveau_debut):
+            raise ValueError(
+                f"Le permis du client {location.client.nom_complet()} "
+                f"({location.client.numero_permis}) est invalide ou expiré."
+            )
+
+        if assurance_fournie:
+            if assurance is None:
+                raise ValueError("Une assurance est obligatoire pour toute location.")
+            if not isinstance(assurance, Assurance):
+                raise TypeError("Le paramètre 'assurance' doit être une Assurance.")
+            if assurance.id_assurance not in self._assurances:
+                raise LookupError(
+                    f"Assurance introuvable dans l'agence : {assurance.id_assurance}."
+                )
+            nouvelle_assurance = assurance
+        else:
+            nouvelle_assurance = location.assurance
+            if nouvelle_assurance is None:
+                raise ValueError(
+                    "Une assurance valide doit être sélectionnée pour modifier cette location."
+                )
+
+        if mode_paiement is not None:
+            paiement = verifier_texte_non_vide(mode_paiement, "mode_paiement")
+            if paiement not in MODES_PAIEMENT_AUTORISES:
+                raise ValueError(
+                    f"Mode de paiement invalide : {paiement!r} "
+                    f"(attendu : {', '.join(MODES_PAIEMENT_AUTORISES)})."
+                )
+        else:
+            paiement = location.mode_paiement
+
+        if not self.verifier_disponibilite(
+            nouvelle_voiture,
+            nouveau_debut,
+            nouvelle_fin,
+            exclure_reference=location.reference,
+        ):
+            raise RuntimeError(
+                f"La voiture '{nouvelle_voiture.immatriculation}' n'est pas disponible "
+                f"du {nouveau_debut.isoformat()} au {nouvelle_fin.isoformat()}."
+            )
+
+        nouvelle_duree = (nouvelle_fin - nouveau_debut).days + 1
+        if options is not None:
+            nouvelles_lignes = []
+            for item in options:
+                if isinstance(item, tuple) and len(item) == 2:
+                    opt, quantite = item
+                    if not isinstance(opt, OptionLocation):
+                        raise TypeError("Option invalide dans la liste d'options.")
+                    if opt.id_option not in self._options:
+                        raise LookupError(f"Option introuvable : {opt.id_option}.")
+                    nouvelles_lignes.append(LigneOption(opt, quantite, opt.prix, nouvelle_duree))
+                elif isinstance(item, LigneOption):
+                    if item.option.id_option not in self._options:
+                        raise LookupError(f"Option introuvable : {item.option.id_option}.")
+                    nouvelles_lignes.append(
+                        LigneOption(item.option, item.quantite, item.prix_unitaire, nouvelle_duree)
+                    )
+                else:
+                    raise TypeError(
+                        "Chaque option doit être un `LigneOption` ou un couple `(OptionLocation, quantite)`."
+                    )
+        else:
+            nouvelles_lignes = [
+                LigneOption(l.option, l.quantite, l.prix_unitaire, nouvelle_duree)
+                for l in location.lignes_options
+            ]
+
+        # Applique les modifications uniquement après validation complète
+        if nouvelle_voiture.immatriculation != location.voiture.immatriculation:
+            location.tarif_voiture_applique = float(nouvelle_voiture.prix_journalier)
+        if (
+            location.assurance is None
+            or nouvelle_assurance.id_assurance != location.assurance.id_assurance
+        ):
+            location.tarif_assurance_applique = float(nouvelle_assurance.prix_journalier)
+
+        location.voiture = nouvelle_voiture
+        location.date_debut = nouveau_debut
+        location.date_fin = nouvelle_fin
+        location.assurance = nouvelle_assurance
+        location.mode_paiement = paiement
+        location._lignes_options = nouvelles_lignes
+        location.calculer_montant_total()
+
+        self.actualiser_disponibilite_voiture(ancienne_voiture)
+        self.actualiser_disponibilite_voiture(nouvelle_voiture)
+        if self._db is not None:
+            self._db.sauvegarder_location(self.id_agence, location)
+            self._db.sauvegarder_voiture(self.id_agence, ancienne_voiture)
+            if nouvelle_voiture.immatriculation != ancienne_voiture.immatriculation:
+                self._db.sauvegarder_voiture(self.id_agence, nouvelle_voiture)
         return location
 
     def chercher_location(self, reference):
@@ -685,7 +936,9 @@ class Agence:
         voitures = self.lister_voitures()
         locations = self.lister_locations()
 
-        voitures_dispo = sum(1 for v in voitures if v.disponible)
+        voitures_dispo = sum(1 for v in voitures if self.statut_voiture(v) == "Disponible")
+        voitures_reservees = sum(1 for v in voitures if self.statut_voiture(v) == "Réservée")
+        voitures_louees = sum(1 for v in voitures if self.statut_voiture(v) == "Louée")
         actives = sum(1 for loc in locations if loc.statut == StatutLocation.ACTIVE)
         terminees = sum(1 for loc in locations if loc.statut == StatutLocation.TERMINEE)
         annulees = sum(1 for loc in locations if loc.statut == StatutLocation.ANNULEE)
@@ -703,7 +956,8 @@ class Agence:
             "nom_agence": self.nom,
             "total_voitures": len(voitures),
             "voitures_disponibles": voitures_dispo,
-            "voitures_louees": len(voitures) - voitures_dispo,
+            "voitures_reservees": voitures_reservees,
+            "voitures_louees": voitures_louees,
             "total_clients": len(self._clients),
             "total_employes": len(self._employes),
             "total_assurances": len(self._assurances),

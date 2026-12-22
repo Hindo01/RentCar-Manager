@@ -21,6 +21,7 @@ import app as api_module
 import models
 from agence import Agence
 from models import (
+    Assurance,
     CategorieVoiture,
     Client,
     Employe,
@@ -41,16 +42,18 @@ def creer_agence_analyse():
 
     c = Client(1, "Sara", "El Amrani", "0612345678", "sara@example.com", "MA-2022-01", date.today() - timedelta(days=500))
     e = Employe(2, "Omar", "Tazi", "0600112233", "omar@rentcar.ma", "EMP-001", "Agent")
+    ass = Assurance(1, "Standard", 0.0)
     ag.ajouter_client(c)
     ag.ajouter_employe(e)
+    ag.ajouter_assurance(ass)
 
     # 3 locations : 1 active, 1 terminée, 1 annulée
-    l1 = ag.creer_location(c, v1, e, date(2027, 1, 1), date(2027, 1, 2))   # 2j * 200 = 400 (TERMINEE)
+    l1 = ag.creer_location(c, v1, e, date(2027, 1, 1), date(2027, 1, 2), assurance=ass)   # 2j * 200 = 400 (TERMINEE)
     ag.enregistrer_retour(l1.reference, date(2027, 1, 2), "OK", "Bon état")
 
-    ag.creer_location(c, v1, e, date(2027, 1, 5), date(2027, 1, 7))        # 3j * 200 = 600 (ACTIVE)
+    ag.creer_location(c, v1, e, date(2027, 1, 5), date(2027, 1, 7), assurance=ass)        # 3j * 200 = 600 (ACTIVE)
 
-    l3 = ag.creer_location(c, v3, e, date(2027, 1, 10), date(2027, 1, 11)) # 2j * 500 = 1000 (ANNULEE)
+    l3 = ag.creer_location(c, v3, e, date(2027, 1, 10), date(2027, 1, 11), assurance=ass) # 2j * 500 = 1000 (ANNULEE)
     ag.annuler_location(l3.reference)
 
     return ag
@@ -165,11 +168,13 @@ def test_actualisation_reelle_png_et_anti_cache():
             p_cat = dossier_png / "voitures_par_categorie.png"
             p_voi = dossier_png / "locations_par_voiture.png"
 
-            # 1. État initial + en-têtes anti-cache + versions ?v= distinctes
-            rep1 = cli.get("/")
-            rep2 = cli.get("/")
-            assert "no-store" in rep1.headers.get("Cache-Control", "")
-            assert "btn-refresh-analytics" in rep1.get_data(as_text=True)
+            # 1. État initial + en-têtes anti-cache + versions ?v= distinctes sur /ui/analyse
+            rep_dash = cli.get("/")
+            assert "no-store" in rep_dash.headers.get("Cache-Control", "")
+            assert "btn-refresh-analytics" in rep_dash.get_data(as_text=True)
+            assert "plotly.min.js" in rep_dash.get_data(as_text=True)
+            rep1 = cli.get("/ui/analyse")
+            rep2 = cli.get("/ui/analyse")
             v1 = re.findall(r"locations_par_statut\.png\?v=(\d+)", rep1.get_data(as_text=True))
             v2 = re.findall(r"locations_par_statut\.png\?v=(\d+)", rep2.get_data(as_text=True))
             assert v1 and v2 and v1[0] != v2[0], "Les paramètres ?v= doivent changer à chaque chargement"
@@ -195,7 +200,7 @@ def test_actualisation_reelle_png_et_anti_cache():
             # 4. Création d'une location -> statuts & locations_par_voiture changent
             rep_loc = cli.post("/locations", json={
                 "id_client": 1, "immatriculation": "99999-L-1", "matricule_employe": "EMP-001",
-                "date_debut": "2027-04-01", "date_fin": "2027-04-03",
+                "date_debut": "2027-04-01", "date_fin": "2027-04-03", "id_assurance": 1,
             })
             assert rep_loc.status_code == 201
             ref_loc = rep_loc.get_json()["reference"]
@@ -214,7 +219,7 @@ def test_actualisation_reelle_png_et_anti_cache():
             # 6. Création puis annulation d'une location -> locations_par_statut.png change
             rep_loc2 = cli.post("/locations", json={
                 "id_client": 2, "immatriculation": "12345-A-1", "matricule_employe": "EMP-001",
-                "date_debut": "2027-05-01", "date_fin": "2027-05-02",
+                "date_debut": "2027-05-01", "date_fin": "2027-05-02", "id_assurance": 1,
             })
             assert rep_loc2.status_code == 201
             ref_loc2 = rep_loc2.get_json()["reference"]
@@ -255,14 +260,16 @@ def test_routes_flask_analyse_et_images():
         )
         cli = api_module.app.test_client()
 
-        # Dashboard intègre les 3 graphiques en bas de page
+        # Dashboard intègre les 3 graphiques interactifs Plotly.js localement (sans CDN)
         rep_dash = cli.get("/")
         assert rep_dash.status_code == 200
         html_dash = rep_dash.get_data(as_text=True)
-        assert "Statistiques et visualisation" in html_dash
-        assert "locations_par_statut.png" in html_dash
-        assert "voitures_par_categorie.png" in html_dash
-        assert "locations_par_voiture.png" in html_dash
+        assert "Analyses et visualisations interactives" in html_dash
+        assert "plotly.min.js" in html_dash
+        assert "cdn.plot.ly" not in html_dash
+        assert "chart-statuts" in html_dash
+        assert "chart-categories" in html_dash
+        assert "chart-voitures" in html_dash
 
         rep_html = cli.get("/ui/analyse")
         assert rep_html.status_code == 200
@@ -283,6 +290,10 @@ def test_routes_flask_analyse_et_images():
         donnees = rep_json.get_json()
         assert donnees["stats_locations"]["nombre_locations"] == 2
         assert donnees["stats_voitures"]["nombre_voitures"] == 4
+        assert "graphiques_interactifs" in donnees
+        assert donnees["graphiques_interactifs"]["statuts"]["total"] == 2
+        assert donnees["graphiques_interactifs"]["categories"]["total"] == 4
+        assert donnees["graphiques_interactifs"]["voitures"]["total"] == 2
 
 
 def test_architecture_uml_intacte():

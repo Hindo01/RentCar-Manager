@@ -605,7 +605,9 @@ class Location:
             raise TypeError("La voiture doit être une instance de Voiture.")
         if not isinstance(employe, Employe):
             raise TypeError("L'employé responsable doit être une instance de Employe.")
-        if assurance is not None and not isinstance(assurance, Assurance):
+        if assurance is None:
+            raise ValueError("Une assurance est obligatoire pour toute nouvelle location.")
+        if not isinstance(assurance, Assurance):
             raise TypeError("L'assurance doit être une instance de Assurance.")
 
         if not est_date_valide(date_debut) or not est_date_valide(date_fin):

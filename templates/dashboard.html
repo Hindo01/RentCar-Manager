@@ -3,106 +3,37 @@
 {% block heading %}Tableau de bord{% endblock %}
 
 {% block content %}
-<div class="grid-2">
-    <section class="card">
-        <div class="card-header">
-            <h2>Dernières locations</h2>
-            <a href="{{ url_for('page_locations') }}" class="btn btn-secondary btn-sm">Tout gérer</a>
-        </div>
-        <div class="table-wrap">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Réf.</th>
-                        <th>Client</th>
-                        <th>Voiture</th>
-                        <th>Employé</th>
-                        <th>Total</th>
-                        <th>Statut</th>
-                    </tr>
-                </thead>
-                <tbody id="tbody-recent-locations"></tbody>
-            </table>
-        </div>
-    </section>
-
-    <section class="card">
-        <div class="card-header">
-            <h2>État de la flotte</h2>
-            <a href="{{ url_for('page_voitures') }}" class="btn btn-secondary btn-sm">Voir les voitures</a>
-        </div>
-        <div class="table-wrap">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Immatriculation</th>
-                        <th>Voiture</th>
-                        <th>Catégorie</th>
-                        <th>Tarif / j</th>
-                        <th>État</th>
-                    </tr>
-                </thead>
-                <tbody id="tbody-fleet-overview"></tbody>
-            </table>
-        </div>
-    </section>
-</div>
-
-<!-- Section intégrée en bas du Dashboard : Statistiques et visualisation -->
-<section class="analytics-section" id="statistiques-visualisation" aria-labelledby="titre-stats-visu">
+<!-- 1. Statistiques et indicateurs KPI (sans doublons) -->
+<section class="dashboard-section" aria-labelledby="titre-kpi">
     <div class="section-header">
-        <h2 id="titre-stats-visu">Statistiques et visualisation</h2>
-        <div class="btn-group">
-            <button type="button" id="btn-refresh-analytics" class="btn btn-secondary btn-sm">Actualiser</button>
-        </div>
+        <h2 id="titre-kpi">Statistiques et indicateurs clés</h2>
     </div>
-
-    <!-- A. Statistiques générales -->
-    <div class="stats-grid" aria-label="Statistiques générales">
+    <div class="stats-grid" aria-label="Indicateurs KPI">
         <article class="stat-card">
-            <span class="stat-label">Total voitures</span>
+            <span class="stat-label">Parc automobile</span>
             <strong class="stat-value" id="stat-total-voitures">{{ analyse.stats_voitures.nombre_voitures }}</strong>
             <span class="stat-hint" id="stat-hint-flotte">—</span>
         </article>
         <article class="stat-card">
-            <span class="stat-label">Total clients</span>
+            <span class="stat-label">Clients</span>
             <strong class="stat-value" id="stat-total-clients">0</strong>
             <span class="stat-hint">Enregistrés</span>
         </article>
         <article class="stat-card">
-            <span class="stat-label">Total employés</span>
+            <span class="stat-label">Employés</span>
             <strong class="stat-value" id="stat-total-employes">0</strong>
             <span class="stat-hint">Responsables</span>
         </article>
         <article class="stat-card stat-primary">
-            <span class="stat-label">Total locations</span>
+            <span class="stat-label">Locations</span>
             <strong class="stat-value" id="stat-total-locations">{{ analyse.stats_locations.nombre_locations }}</strong>
-            <span class="stat-hint" id="stat-hint-retours">—</span>
+            <span class="stat-hint" id="stat-hint-locations">—</span>
         </article>
         <article class="stat-card stat-success">
-            <span class="stat-label">Locations actives</span>
-            <strong class="stat-value" id="stat-locations-actives">0</strong>
-            <span class="stat-hint">En cours</span>
-        </article>
-        <article class="stat-card">
-            <span class="stat-label">Locations terminées</span>
-            <strong class="stat-value" id="stat-locations-terminees">0</strong>
-            <span class="stat-hint">Archivées</span>
-        </article>
-        <article class="stat-card stat-warning">
-            <span class="stat-label">Locations annulées</span>
-            <strong class="stat-value" id="stat-locations-annulees">0</strong>
-            <span class="stat-hint">Exclues du CA</span>
-        </article>
-        <article class="stat-card stat-primary">
             <span class="stat-label">Chiffre d'affaires</span>
             <strong class="stat-value stat-value-sm" id="stat-revenus">0.00 DH</strong>
             <span class="stat-hint">Hors locations annulées</span>
         </article>
-    </div>
-
-    <!-- Indicateurs numériques complémentaires (NumPy) -->
-    <div class="stats-grid stats-grid-compact" aria-label="Indicateurs NumPy">
         <article class="stat-card">
             <span class="stat-label">Montant moyen / location</span>
             <strong class="stat-value stat-value-sm" id="stat-montant-moyen">{{ "%.2f"|format(analyse.stats_locations.montant_moyen) }} DH</strong>
@@ -113,47 +44,89 @@
             <strong class="stat-value stat-value-sm" id="stat-prix-moyen">{{ "%.2f"|format(analyse.stats_voitures.prix_moyen) }} DH</strong>
             <span class="stat-hint" id="stat-hint-prix">Min : {{ "%.2f"|format(analyse.stats_voitures.prix_min) }} · Max : {{ "%.2f"|format(analyse.stats_voitures.prix_max) }}</span>
         </article>
-        <article class="stat-card">
+        <article class="stat-card stat-warning">
             <span class="stat-label">Retours &amp; Factures</span>
             <strong class="stat-value stat-value-sm" id="stat-retours-factures">0 / 0</strong>
             <span class="stat-hint">Retours / factures émis</span>
         </article>
     </div>
+</section>
 
-    <!-- B. Graphiques Matplotlib -->
-    <div class="charts-grid" aria-label="Graphiques Matplotlib">
+<!-- 2. Analyses et visualisations interactives (Plotly.js local, sans CDN) -->
+<section class="analytics-section" id="statistiques-visualisation" aria-labelledby="titre-stats-visu">
+    <div class="section-header">
+        <h2 id="titre-stats-visu">Analyses et visualisations interactives</h2>
+        <div class="btn-group">
+            <button type="button" id="btn-refresh-analytics" class="btn btn-secondary btn-sm">Actualiser</button>
+        </div>
+    </div>
+
+    <div class="charts-grid" aria-label="Graphiques interactifs Plotly">
         <article class="card chart-card" id="card-chart-statuts">
             <h3>Locations par statut</h3>
-            {% if analyse.graphiques.statuts %}
-            <img class="chart-img" id="chart-statuts"
-                 src="{{ url_for('static', filename=analyse.graphiques.statuts) }}?v={{ horodatage }}"
-                 alt="Graphique en barres : répartition des locations par statut">
-            {% else %}
-            <p class="chart-empty" id="chart-statuts-empty">Aucune location disponible pour générer ce graphique.</p>
-            {% endif %}
+            <div class="plotly-chart" id="chart-statuts" role="img" aria-label="Graphique interactif : répartition des locations par statut"></div>
+            <p class="chart-empty hidden" id="chart-statuts-empty">Aucune location disponible pour afficher ce graphique.</p>
         </article>
 
         <article class="card chart-card" id="card-chart-categories">
             <h3>Voitures par catégorie</h3>
-            {% if analyse.graphiques.categories %}
-            <img class="chart-img" id="chart-categories"
-                 src="{{ url_for('static', filename=analyse.graphiques.categories) }}?v={{ horodatage }}"
-                 alt="Graphique en barres : nombre de voitures par catégorie">
-            {% else %}
-            <p class="chart-empty" id="chart-categories-empty">Aucune voiture disponible pour générer ce graphique.</p>
-            {% endif %}
+            <div class="plotly-chart" id="chart-categories" role="img" aria-label="Graphique interactif : nombre de voitures par catégorie"></div>
+            <p class="chart-empty hidden" id="chart-categories-empty">Aucune voiture disponible pour afficher ce graphique.</p>
         </article>
 
         <article class="card chart-card" id="card-chart-voitures">
             <h3>Nombre de locations par voiture</h3>
-            {% if analyse.graphiques.voitures %}
-            <img class="chart-img" id="chart-voitures"
-                 src="{{ url_for('static', filename=analyse.graphiques.voitures) }}?v={{ horodatage }}"
-                 alt="Graphique en barres : nombre de locations par voiture">
-            {% else %}
-            <p class="chart-empty" id="chart-voitures-empty">Aucune location enregistrée pour comparer les voitures.</p>
-            {% endif %}
+            <div class="plotly-chart" id="chart-voitures" role="img" aria-label="Graphique interactif : nombre de locations par voiture"></div>
+            <p class="chart-empty hidden" id="chart-voitures-empty">Aucune location enregistrée pour comparer les voitures.</p>
         </article>
     </div>
 </section>
+
+<!-- 3. Tableau des dernières locations -->
+<section class="card dashboard-table-section">
+    <div class="card-header">
+        <h2>Dernières locations</h2>
+        <a href="{{ url_for('page_locations') }}" class="btn btn-secondary btn-sm">Tout gérer</a>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Réf.</th>
+                    <th>Client</th>
+                    <th>Voiture</th>
+                    <th>Employé</th>
+                    <th>Total</th>
+                    <th>Statut</th>
+                </tr>
+            </thead>
+            <tbody id="tbody-recent-locations"></tbody>
+        </table>
+    </div>
+</section>
+
+<!-- 4. Tableau de l'état du parc automobile -->
+<section class="card dashboard-table-section">
+    <div class="card-header">
+        <h2>État du parc automobile</h2>
+        <a href="{{ url_for('page_voitures') }}" class="btn btn-secondary btn-sm">Voir les voitures</a>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Immatriculation</th>
+                    <th>Voiture</th>
+                    <th>Catégorie</th>
+                    <th>Tarif / j</th>
+                    <th>État</th>
+                </tr>
+            </thead>
+            <tbody id="tbody-fleet-overview"></tbody>
+        </table>
+    </div>
+</section>
+
+<script id="initial-analytics-data" type="application/json">{{ analyse.graphiques_interactifs | tojson }}</script>
+<script src="{{ url_for('static', filename='plotly.min.js') }}"></script>
 {% endblock %}

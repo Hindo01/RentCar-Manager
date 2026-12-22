@@ -554,6 +554,7 @@ tbody tr:hover {
 }
 
 .badge-success { background: var(--success-bg); color: var(--success-text); }
+.badge-info    { background: #dbeafe;           color: #1e40af; }
 .badge-warning { background: var(--warning-bg); color: var(--warning-text); }
 .badge-danger  { background: var(--danger-bg);  color: var(--danger-text); }
 .badge-neutral { background: var(--neutral-bg); color: var(--neutral-text); }
@@ -699,10 +700,19 @@ tbody tr:hover {
 
 /* ---------- Section Analyse & Visualisation (Dashboard) ---------- */
 
+.dashboard-section {
+    margin-bottom: 18px;
+}
+
+.dashboard-table-section {
+    margin-bottom: 18px;
+}
+
 .analytics-section {
-    margin-top: 26px;
-    padding-top: 22px;
-    border-top: 2px solid var(--border);
+    margin-top: 8px;
+    margin-bottom: 22px;
+    padding-top: 18px;
+    border-top: 1px solid var(--border);
 }
 
 .section-header {
@@ -715,7 +725,7 @@ tbody tr:hover {
 }
 
 .section-header h2 {
-    font-size: 1.25rem;
+    font-size: 1.2rem;
     font-weight: 700;
     color: var(--text);
 }
@@ -726,16 +736,21 @@ tbody tr:hover {
 
 .charts-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
     gap: 18px;
-    margin-bottom: 18px;
+    margin-bottom: 4px;
 }
 
 .chart-card h3 {
     font-size: 1rem;
     font-weight: 700;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
     color: var(--text);
+}
+
+.plotly-chart {
+    width: 100%;
+    min-height: 290px;
 }
 
 .chart-img {
@@ -755,4 +770,167 @@ tbody tr:hover {
     border: 1px dashed #cbd5e1;
     border-radius: 8px;
     font-size: 0.9rem;
+}
+
+.hidden {
+    display: none !important;
+}
+
+/* ---------- Facture imprimable format A4 ---------- */
+
+.invoice-page-body {
+    background: #e2e8f0;
+    padding: 24px 16px 40px;
+}
+
+.invoice-toolbar {
+    max-width: 210mm;
+    margin: 0 auto 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.invoice-sheet {
+    max-width: 210mm;
+    min-height: 277mm;
+    margin: 0 auto;
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18mm 16mm;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.invoice-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 20px;
+    padding-bottom: 16px;
+    border-bottom: 2px solid var(--primary);
+}
+
+.invoice-agency h1 {
+    font-size: 1.5rem;
+    color: var(--sidebar-bg);
+    margin-bottom: 4px;
+}
+
+.invoice-agency p,
+.invoice-meta p,
+.invoice-box p {
+    font-size: 0.9rem;
+    color: #334155;
+    margin-bottom: 2px;
+}
+
+.invoice-meta {
+    text-align: right;
+}
+
+.invoice-title {
+    display: inline-block;
+    font-size: 1.35rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: var(--primary);
+    margin-bottom: 6px;
+}
+
+.invoice-parties {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.invoice-box {
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+}
+
+.invoice-box h2 {
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--primary);
+    margin-bottom: 6px;
+}
+
+.invoice-table th,
+.invoice-table td {
+    white-space: normal;
+}
+
+.text-right {
+    text-align: right;
+}
+
+.invoice-summary {
+    margin-left: auto;
+    width: 100%;
+    max-width: 340px;
+}
+
+.invoice-summary-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 6px 2px;
+    font-size: 0.92rem;
+    color: #334155;
+    border-bottom: 1px solid var(--border);
+}
+
+.invoice-total-print {
+    margin-top: 10px;
+    background: #dbeafe;
+    color: #1e3a8a;
+    border: 1px solid #bfdbfe;
+}
+
+.invoice-footer {
+    margin-top: auto;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    text-align: center;
+    font-size: 0.86rem;
+    color: var(--muted);
+}
+
+.invoice-thanks {
+    font-weight: 600;
+    color: var(--sidebar-bg);
+    margin-top: 6px;
+}
+
+@page {
+    size: A4;
+    margin: 12mm;
+}
+
+@media print {
+    .no-print {
+        display: none !important;
+    }
+
+    body.invoice-page-body {
+        background: #ffffff !important;
+        padding: 0 !important;
+    }
+
+    .invoice-sheet {
+        box-shadow: none !important;
+        border: none !important;
+        border-radius: 0 !important;
+        max-width: 100% !important;
+        min-height: auto !important;
+        padding: 0 !important;
+    }
 }

@@ -149,9 +149,12 @@ def test_location_tarifs_figes_facture_retour():
     assert leve(RuntimeError, loc.annuler_location)
     assert leve(RuntimeError, loc.confirmer_location)
 
+    # Assurance obligatoire pour toute nouvelle location
+    assert leve(ValueError, Location, "LOC-NO-ASS", c, v, e, date(2026, 12, 10), date(2026, 12, 12))
+
     # Permis invalide refusé
     c_bad = Client(3, "X", "Y", "0600000000", "x@y.com", "MA-2099", date(2099, 1, 1))
-    assert leve(ValueError, Location, "LOC-002", c_bad, v, e, date(2026, 12, 10), date(2026, 12, 12))
+    assert leve(ValueError, Location, "LOC-002", c_bad, v, e, date(2026, 12, 10), date(2026, 12, 12), "Espèces", ass)
 
 
 if __name__ == "__main__":

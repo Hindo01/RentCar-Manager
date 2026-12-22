@@ -325,6 +325,37 @@ def generer_graphiques(
 # 4. FONCTION PRINCIPALE APPELÉE PAR FLASK
 # =====================================================================
 
+def preparer_donnees_graphiques_interactifs(
+    repartition_statuts,
+    repartition_categories,
+    locations_par_voiture,
+):
+    """Formate les résultats Pandas/NumPy pour les graphiques interactifs Plotly.js.
+
+    Aucune logique de calcul n'est dupliquée : on réutilise exactement les listes
+    produites par `analyser_locations_par_statut`, `analyser_voitures_par_categorie`
+    et `analyser_locations_par_voiture`.
+    """
+    return {
+        "statuts": {
+            "etiquettes": [ligne["statut"] for ligne in repartition_statuts],
+            "valeurs": [ligne["nombre"] for ligne in repartition_statuts],
+            "total": sum(ligne["nombre"] for ligne in repartition_statuts),
+        },
+        "categories": {
+            "etiquettes": [ligne["categorie"] for ligne in repartition_categories],
+            "valeurs": [ligne["nombre"] for ligne in repartition_categories],
+            "total": sum(ligne["nombre"] for ligne in repartition_categories),
+        },
+        "voitures": {
+            "etiquettes": [ligne["immatriculation"] for ligne in locations_par_voiture],
+            "valeurs": [ligne["nombre_locations"] for ligne in locations_par_voiture],
+            "montants": [ligne["montant_cumule"] for ligne in locations_par_voiture],
+            "total": sum(ligne["nombre_locations"] for ligne in locations_par_voiture),
+        },
+    }
+
+
 def executer_analyse_complete(agence, dossier_sortie=DOSSIER_GRAPHIQUES):
     """Recharge depuis SQLite (si actif), calcule avec NumPy/Pandas et génère les PNG."""
     with _VERROU_GRAPHIQUES:
@@ -352,6 +383,11 @@ def executer_analyse_complete(agence, dossier_sortie=DOSSIER_GRAPHIQUES):
             locations_par_voiture=locations_par_voiture,
             dossier_sortie=dossier_sortie,
         )
+        graphiques_interactifs = preparer_donnees_graphiques_interactifs(
+            repartition_statuts=repartition_statuts,
+            repartition_categories=repartition_categories,
+            locations_par_voiture=locations_par_voiture,
+        )
 
     return {
         "stats_locations": stats_locations,
@@ -363,4 +399,5 @@ def executer_analyse_complete(agence, dossier_sortie=DOSSIER_GRAPHIQUES):
         "repartition_categories": repartition_categories,
         "locations_par_voiture": locations_par_voiture,
         "graphiques": graphiques,
+        "graphiques_interactifs": graphiques_interactifs,
     }

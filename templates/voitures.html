@@ -70,10 +70,11 @@
                 <option value="{{ carb }}">{{ carb }}</option>
                 {% endfor %}
             </select>
-            <select id="filter-dispo" aria-label="Filtrer par disponibilité">
-                <option value="">Toutes</option>
-                <option value="true">Disponibles</option>
-                <option value="false">Louées</option>
+            <select id="filter-dispo" aria-label="Filtrer par statut">
+                <option value="">Tous les statuts</option>
+                <option value="Disponible">Disponible</option>
+                <option value="Réservée">Réservée</option>
+                <option value="Louée">Louée</option>
             </select>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-filtrer-voitures">Appliquer</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-voitures">Réinitialiser</button>

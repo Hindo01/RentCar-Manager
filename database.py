@@ -325,6 +325,18 @@ class BaseDeDonnees:
         except sqlite3.Error as erreur:
             raise RuntimeError(f"Erreur SQLite employé : {erreur}") from erreur
 
+    def supprimer_client(self, id_client):
+        self._executer(
+            "DELETE FROM personnes WHERE id = ? AND type_personne = 'CLIENT'",
+            (id_client,),
+        )
+
+    def supprimer_employe(self, id_personne):
+        self._executer(
+            "DELETE FROM personnes WHERE id = ? AND type_personne = 'EMPLOYE'",
+            (id_personne,),
+        )
+
     # =================================================================
     # ASSURANCES & OPTIONS
     # =================================================================
@@ -341,6 +353,12 @@ class BaseDeDonnees:
             (assurance.id_assurance, id_agence, assurance.nom, assurance.prix_journalier),
         )
 
+    def supprimer_assurance(self, id_assurance):
+        self._executer(
+            "DELETE FROM assurances WHERE id_assurance = ?",
+            (id_assurance,),
+        )
+
     def sauvegarder_option(self, id_agence, option):
         self._executer(
             """
@@ -352,6 +370,12 @@ class BaseDeDonnees:
                 prix = excluded.prix
             """,
             (option.id_option, id_agence, option.nom, option.mode_tarification, option.prix),
+        )
+
+    def supprimer_option(self, id_option):
+        self._executer(
+            "DELETE FROM options_location WHERE id_option = ?",
+            (id_option,),
         )
 
     # =================================================================
@@ -371,8 +395,17 @@ class BaseDeDonnees:
                     )
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(reference) DO UPDATE SET
+                        id_client = excluded.id_client,
+                        immatriculation = excluded.immatriculation,
+                        matricule_employe = excluded.matricule_employe,
+                        id_assurance = excluded.id_assurance,
+                        tarif_voiture_applique = excluded.tarif_voiture_applique,
+                        tarif_assurance_applique = excluded.tarif_assurance_applique,
+                        date_debut = excluded.date_debut,
+                        date_fin = excluded.date_fin,
                         statut = excluded.statut,
-                        montant_total = excluded.montant_total
+                        montant_total = excluded.montant_total,
+                        mode_paiement = excluded.mode_paiement
                     """,
                     (
                         location.reference,

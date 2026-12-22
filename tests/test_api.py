@@ -36,20 +36,30 @@ def test_pages_html_et_enums():
     ):
         assert cli.get(url).status_code == 200, f"Échec GET {url}"
 
-    # Vérifications UI demandées
+    # Vérifications UI demandées (ordre dashboard + Plotly.js local sans CDN)
     html_dash = cli.get("/").get_data(as_text=True)
     assert "/ui/analyse" not in html_dash  # onglet Analyse retiré du menu latéral
-    assert "Statistiques et visualisation" in html_dash
-    assert "locations_par_statut.png" in html_dash
-    assert "voitures_par_categorie.png" in html_dash
-    assert "locations_par_voiture.png" in html_dash
+    assert "plotly.min.js" in html_dash
+    assert "cdn.plot.ly" not in html_dash
+    assert "locations_par_statut.png" not in html_dash
+    assert "chart-statuts" in html_dash
+    assert "chart-categories" in html_dash
+    assert "chart-voitures" in html_dash
     assert "données réinitialisées" not in html_dash
     assert "Stockage en mémoire" not in html_dash
-    assert "EST Tétouan" in html_dash
+
+    # Ordre strict des 4 sections du dashboard
+    pos_kpi = html_dash.index("Statistiques et indicateurs clés")
+    pos_charts = html_dash.index("Analyses et visualisations interactives")
+    pos_locs = html_dash.index("Dernières locations")
+    pos_fleet = html_dash.index("État du parc automobile")
+    assert pos_kpi < pos_charts < pos_locs < pos_fleet
 
     html_voitures = cli.get("/ui/voitures").get_data(as_text=True)
     assert "Ajoutez, modifiez, recherchez et filtrez" not in html_voitures
     assert "page-subtitle" not in html_voitures
+
+    assert cli.get("/static/plotly.min.js").status_code == 200
 
     enums = cli.get("/enums").get_json()
     assert enums["StatutLocation"] == ["ACTIVE", "TERMINEE", "ANNULEE"]
@@ -149,6 +159,17 @@ def test_assurances_options_et_erreurs_types_locations():
             "matricule_employe": bad_str, "date_debut": d1, "date_fin": d2,
         }).status_code == 400
 
+    # Assurance obligatoire sur POST /locations
+    assert cli.post("/locations", json={
+        "id_client": 1, "immatriculation": "12345-A-1",
+        "matricule_employe": "EMP-001", "date_debut": d1, "date_fin": d2,
+    }).status_code == 400
+    assert cli.post("/locations", json={
+        "id_client": 1, "immatriculation": "12345-A-1",
+        "matricule_employe": "EMP-001", "date_debut": d1, "date_fin": d2,
+        "id_assurance": "",
+    }).status_code == 400
+
     # Permis invalide (date future) -> 400
     rep_permis = cli.post("/clients", json={
         "nom": "Test", "prenom": "Expire", "telephone": "0600000099",
@@ -160,16 +181,19 @@ def test_assurances_options_et_erreurs_types_locations():
     assert cli.post("/locations", json={
         "id_client": id_expire, "immatriculation": "12345-A-1",
         "matricule_employe": "EMP-001", "date_debut": d1, "date_fin": d2,
+        "id_assurance": 1,
     }).status_code == 400
 
     # Ressources inexistantes -> 404
     assert cli.post("/locations", json={
         "id_client": 1, "immatriculation": "12345-A-1",
         "matricule_employe": "EMP-999", "date_debut": d1, "date_fin": d2,
+        "id_assurance": 1,
     }).status_code == 404
     assert cli.post("/locations", json={
         "id_client": 1, "immatriculation": "12345-A-1",
         "matricule_employe": "EMP-001", "date_debut": d1, "date_fin": d2,
+        "id_assurance": 1,
         "options": [{"id_option": 999, "quantite": 1}],
     }).status_code == 404
 
@@ -195,20 +219,49 @@ def test_scenario_demonstration_complet():
     assert loc["duree"] == 3
     assert loc["montant_total"] == 960.0  # (250 + 40 + 30) * 3
 
+    # Statut dynamique Réservée visible sur /voitures
+    v_res = cli.get("/voitures/12345-A-1").get_json()
+    assert v_res["statut"] == "Réservée"
+    assert len(cli.get("/voitures?statut=Réservée").get_json()) == 1
+
+    # Modification autorisée avant facturation (PUT /locations/<ref>)
+    rep_mod = cli.put(f"/locations/{ref}", json={
+        "date_fin": "2027-03-13",
+        "id_assurance": 1,
+        "mode_paiement": "Virement",
+    })
+    assert rep_mod.status_code == 200
+    assert rep_mod.get_json()["duree"] == 4
+    assert rep_mod.get_json()["montant_total"] == (250 + 40 + 30) * 4
+
     # Conflit de chevauchement -> 409
     assert cli.post("/locations", json={
         "id_client": 2, "immatriculation": "12345-A-1",
         "matricule_employe": "EMP-001", "date_debut": "2027-03-11", "date_fin": "2027-03-14",
+        "id_assurance": 1,
     }).status_code == 409
 
-    # Générer la facture unique (201 puis 409)
+    # Générer la facture unique (201 puis 409) + page A4 imprimable
     assert cli.post(f"/locations/{ref}/facture").status_code == 201
     assert cli.post(f"/locations/{ref}/facture").status_code == 409
-    assert cli.get(f"/factures/{ref}").get_json()["montant_total"] == 960.0
+    fact_json = cli.get(f"/factures/{ref}").get_json()
+    assert fact_json["montant_total"] == (250 + 40 + 30) * 4
+    assert fact_json["agence"]["nom"] == "RentCar Manager"
+
+    # Modification refusée après facturation -> 409
+    assert cli.put(f"/locations/{ref}", json={"mode_paiement": "Carte"}).status_code == 409
+
+    # Vue facture A4 imprimable
+    rep_print = cli.get(f"/ui/factures/{ref}")
+    assert rep_print.status_code == 200
+    html_print = rep_print.get_data(as_text=True)
+    assert "Merci pour votre confiance" in html_print
+    assert "Imprimer la facture" in html_print
+    assert "Sara El Amrani" in html_print
 
     # Enregistrer le retour unique (201 puis 409)
     rr = cli.post(f"/locations/{ref}/retour", json={
-        "date_retour": "2027-03-12",
+        "date_retour": "2027-03-13",
         "etat_vehicule": "Bon état",
         "observations": "RAS",
     })
@@ -216,6 +269,32 @@ def test_scenario_demonstration_complet():
     assert cli.post(f"/locations/{ref}/retour", json={}).status_code == 409
     assert cli.get(f"/locations/{ref}").get_json()["statut"] == "TERMINEE"
     assert cli.get(f"/retours/{ref}").status_code == 200
+
+    # Suppressions protégées (409) vs libres (200) vs introuvables (404)
+    assert cli.delete("/clients/1").status_code == 409
+    assert cli.delete("/employes/EMP-001").status_code == 409
+    assert cli.delete("/assurances/1").status_code == 409
+    assert cli.delete("/options/1").status_code == 409
+    assert cli.delete("/clients/999").status_code == 404
+    assert cli.delete("/employes/EMP-999").status_code == 404
+    assert cli.delete("/assurances/999").status_code == 404
+    assert cli.delete("/options/999").status_code == 404
+
+    id_c_libre = cli.post("/clients", json={
+        "nom": "Temp", "prenom": "Client", "telephone": "0600123456",
+        "email": "temp@example.com", "numero_permis": "MA-2025-8888",
+        "date_obtention_permis": (date.today() - timedelta(days=100)).isoformat(),
+    }).get_json()["id"]
+    assert cli.delete(f"/clients/{id_c_libre}").status_code == 200
+    assert cli.post("/employes", json={
+        "nom": "Temp", "prenom": "Emp", "telephone": "0600123457",
+        "email": "tempemp@rentcar.ma", "matricule": "EMP-099", "poste": "Agent",
+    }).status_code == 201
+    assert cli.delete("/employes/EMP-099").status_code == 200
+    id_a_libre = cli.post("/assurances", json={"nom": "TempAss", "prix_journalier": 20}).get_json()["id_assurance"]
+    assert cli.delete(f"/assurances/{id_a_libre}").status_code == 200
+    id_o_libre = cli.post("/options", json={"nom": "TempOpt", "mode_tarification": "forfait", "prix": 40}).get_json()["id_option"]
+    assert cli.delete(f"/options/{id_o_libre}").status_code == 200
 
 
 if __name__ == "__main__":

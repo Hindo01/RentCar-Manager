@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Facture {{ facture.numero }} — RentCar Manager</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="invoice-page-body">
+    <div class="invoice-toolbar no-print">
+        <a href="{{ url_for('page_factures') }}" class="btn btn-secondary">← Retour aux factures</a>
+        <button type="button" class="btn btn-primary" onclick="window.print()">Imprimer la facture / Enregistrer PDF</button>
+    </div>
+
+    <article class="invoice-sheet" aria-label="Facture {{ facture.numero }}">
+        <header class="invoice-header">
+            <div class="invoice-agency">
+                <h1>{{ agence.nom }}</h1>
+                <p>{{ agence.adresse }}</p>
+                <p>Tél. : {{ agence.telephone }}</p>
+            </div>
+            <div class="invoice-meta">
+                <span class="invoice-title">FACTURE</span>
+                <p><strong>N° :</strong> {{ facture.numero }}</p>
+                <p><strong>Émise le :</strong> {{ facture.date_emission.isoformat() }}</p>
+                <p><strong>Location :</strong> {{ facture.reference_location }}</p>
+            </div>
+        </header>
+
+        <section class="invoice-parties">
+            <div class="invoice-box">
+                <h2>Informations client</h2>
+                <p><strong>{{ location.client.nom_complet() }}</strong></p>
+                <p>Email : {{ location.client.email }}</p>
+                <p>Tél. : {{ location.client.telephone }}</p>
+                <p>Permis : {{ location.client.numero_permis }}</p>
+            </div>
+            <div class="invoice-box">
+                <h2>Détails de la location</h2>
+                <p><strong>Voiture :</strong> {{ location.voiture.marque }} {{ location.voiture.modele }}</p>
+                <p><strong>Immatriculation :</strong> {{ location.voiture.immatriculation }}</p>
+                <p><strong>Période :</strong> {{ location.date_debut.isoformat() }} → {{ location.date_fin.isoformat() }} ({{ location.calculer_duree() }} jour(s))</p>
+                <p><strong>Mode de paiement :</strong> {{ location.mode_paiement }}</p>
+            </div>
+        </section>
+
+        <section class="invoice-items">
+            <table class="invoice-table">
+                <thead>
+                    <tr>
+                        <th>Désignation</th>
+                        <th>Détail / Tarif appliqué</th>
+                        <th class="text-right">Quantité</th>
+                        <th class="text-right">Montant (DH)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Location — {{ location.voiture.marque }} {{ location.voiture.modele }}</td>
+                        <td>{{ "%.2f"|format(location.tarif_voiture_applique) }} DH / jour</td>
+                        <td class="text-right">{{ location.calculer_duree() }} j</td>
+                        <td class="text-right">{{ "%.2f"|format(facture.montant_location) }}</td>
+                    </tr>
+                    <tr>
+                        <td>
+                            {% if location.assurance %}
+                                Assurance — {{ location.assurance.nom }}
+                            {% else %}
+                                Aucune assurance
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if location.assurance %}
+                                {{ "%.2f"|format(location.tarif_assurance_applique) }} DH / jour
+                            {% else %}
+                                0.00 DH / jour
+                            {% endif %}
+                        </td>
+                        <td class="text-right">
+                            {% if location.assurance %}{{ location.calculer_duree() }} j{% else %}—{% endif %}
+                        </td>
+                        <td class="text-right">{{ "%.2f"|format(facture.montant_assurance) }}</td>
+                    </tr>
+                    {% for opt in facture.details_options %}
+                    <tr>
+                        <td>Option — {{ opt.nom }}</td>
+                        <td>{{ "%.2f"|format(opt.prix_unitaire) }} DH ({{ opt.mode_tarification }})</td>
+                        <td class="text-right">{{ opt.quantite }}{% if opt.mode_tarification == 'journalier' %} × {{ location.calculer_duree() }} j{% endif %}</td>
+                        <td class="text-right">{{ "%.2f"|format(opt.sous_total) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        <section class="invoice-summary">
+            <div class="invoice-summary-row">
+                <span>Sous-total location</span>
+                <span>{{ "%.2f"|format(facture.montant_location) }} DH</span>
+            </div>
+            <div class="invoice-summary-row">
+                <span>Sous-total assurance</span>
+                <span>{{ "%.2f"|format(facture.montant_assurance) }} DH</span>
+            </div>
+            <div class="invoice-summary-row">
+                <span>Sous-total options</span>
+                <span>{{ "%.2f"|format(facture.montant_options) }} DH</span>
+            </div>
+            <div class="invoice-total invoice-total-print">
+                <span>Total général</span>
+                <span>{{ "%.2f"|format(facture.montant_total) }} DH (MAD)</span>
+            </div>
+        </section>
+
+        <footer class="invoice-footer">
+            <p>Responsable de dossier : {{ location.employe.nom_complet() }} ({{ location.employe.matricule }})</p>
+            <p class="invoice-thanks">Merci pour votre confiance — RentCar Manager.</p>
+        </footer>
+    </article>
+</body>
+</html>

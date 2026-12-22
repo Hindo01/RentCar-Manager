@@ -63,6 +63,12 @@ function badgeStatut(statut) {
     return creerBadge("ANNULEE", "danger");
 }
 
+function badgeStatutVoiture(statut) {
+    if (statut === "Disponible") return creerBadge("Disponible", "success");
+    if (statut === "Réservée") return creerBadge("Réservée", "info");
+    return creerBadge("Louée", "warning");
+}
+
 function ajouterLigneVide(tbody, nbColonnes, texte) {
     const tr = document.createElement("tr");
     const td = creerCellule(texte);
@@ -261,11 +267,155 @@ async function afficherModaleFacture(referenceLocation) {
 /* =====================================================================
    PAGE : DASHBOARD
    ===================================================================== */
+function mettreAJourKPIsDashboard(s) {
+    const set = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = val;
+    };
+    set("stat-total-voitures", s.total_voitures);
+    set(
+        "stat-hint-flotte",
+        `${s.voitures_disponibles} dispo · ${s.voitures_reservees ?? 0} réservée(s) · ${s.voitures_louees} louée(s)`
+    );
+    set("stat-total-clients", s.total_clients);
+    set("stat-total-employes", s.total_employes);
+    set("stat-total-locations", s.total_locations);
+    set(
+        "stat-hint-locations",
+        `${s.locations_actives} active(s) · ${s.locations_terminees} terminée(s) · ${s.locations_annulees} annulée(s)`
+    );
+    set("stat-retours-factures", `${s.total_retours} / ${s.total_factures}`);
+    set("stat-revenus", formaterPrix(s.revenus_calcules));
+}
+
+function rendreGraphiqueInteractif(divId, emptyId, donnees, options) {
+    const conteneur = document.getElementById(divId);
+    const msgVide = document.getElementById(emptyId);
+    if (!conteneur) return;
+
+    const vide = !donnees || !donnees.total || donnees.total === 0 || !donnees.etiquettes || donnees.etiquettes.length === 0;
+    if (vide) {
+        conteneur.classList.add("hidden");
+        if (msgVide) msgVide.classList.remove("hidden");
+        if (typeof Plotly !== "undefined") Plotly.purge(conteneur);
+        return;
+    }
+
+    if (typeof Plotly === "undefined") {
+        conteneur.classList.add("hidden");
+        if (msgVide) {
+            msgVide.textContent = "Plotly.js local introuvable : graphique interactif indisponible.";
+            msgVide.classList.remove("hidden");
+        }
+        return;
+    }
+
+    conteneur.classList.remove("hidden");
+    if (msgVide) msgVide.classList.add("hidden");
+
+    const maxVal = Math.max(...donnees.valeurs, 1);
+    let traces;
+
+    if (options.legendeParBarre) {
+        traces = donnees.etiquettes.map((etiquette, idx) => ({
+            type: "bar",
+            name: etiquette,
+            x: [etiquette],
+            y: [donnees.valeurs[idx]],
+            text: [String(donnees.valeurs[idx])],
+            textposition: "outside",
+            cliponaxis: false,
+            marker: { color: options.couleurs[idx % options.couleurs.length] },
+            hovertemplate: `<b>%{x}</b><br>${options.libelleY} : <b>%{y}</b><extra></extra>`,
+        }));
+    } else {
+        const customdata = donnees.montants
+            ? donnees.montants.map((m) => formaterPrix(m))
+            : undefined;
+        const hovertemplate = donnees.montants
+            ? `<b>%{x}</b><br>${options.libelleY} : <b>%{y}</b><br>Montant cumulé : <b>%{customdata}</b><extra></extra>`
+            : `<b>%{x}</b><br>${options.libelleY} : <b>%{y}</b><extra></extra>`;
+        traces = [
+            {
+                type: "bar",
+                name: options.nomSerie || options.libelleY,
+                x: donnees.etiquettes,
+                y: donnees.valeurs,
+                text: donnees.valeurs.map(String),
+                textposition: "outside",
+                cliponaxis: false,
+                customdata,
+                marker: { color: options.couleurs[0] },
+                hovertemplate,
+            },
+        ];
+    }
+
+    const layout = {
+        margin: { t: 24, r: 16, b: 56, l: 48 },
+        height: 290,
+        barmode: "group",
+        showlegend: true,
+        legend: { orientation: "h", y: -0.25, x: 0 },
+        paper_bgcolor: "#ffffff",
+        plot_bgcolor: "#f8fafc",
+        xaxis: { title: options.axeX, type: "category", automargin: true },
+        yaxis: {
+            title: options.axeY,
+            range: [0, maxVal + Math.max(1, Math.ceil(maxVal * 0.25))],
+            dtick: maxVal <= 10 ? 1 : undefined,
+            zeroline: true,
+        },
+        font: { family: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif", size: 12 },
+    };
+
+    Plotly.react(conteneur, traces, layout, {
+        responsive: true,
+        displaylogo: false,
+        modeBarButtonsToRemove: ["lasso2d", "select2d"],
+    });
+}
+
+function rendreTousLesGraphiques(interactifs) {
+    if (!interactifs) return;
+    rendreGraphiqueInteractif("chart-statuts", "chart-statuts-empty", interactifs.statuts, {
+        axeX: "Statut",
+        axeY: "Locations",
+        libelleY: "Nombre de locations",
+        legendeParBarre: true,
+        couleurs: ["#16a34a", "#64748b", "#dc2626"],
+    });
+    rendreGraphiqueInteractif("chart-categories", "chart-categories-empty", interactifs.categories, {
+        axeX: "Catégorie",
+        axeY: "Voitures",
+        libelleY: "Nombre de voitures",
+        legendeParBarre: true,
+        couleurs: ["#2563eb", "#0f766e", "#d97706", "#7c3aed", "#475569"],
+    });
+    rendreGraphiqueInteractif("chart-voitures", "chart-voitures-empty", interactifs.voitures, {
+        axeX: "Immatriculation",
+        axeY: "Locations",
+        libelleY: "Nombre de locations",
+        nomSerie: "Locations par voiture",
+        legendeParBarre: false,
+        couleurs: ["#d97706"],
+    });
+}
+
 async function initDashboard() {
+    const initialEl = document.getElementById("initial-analytics-data");
+    if (initialEl && initialEl.textContent.trim()) {
+        try {
+            rendreTousLesGraphiques(JSON.parse(initialEl.textContent));
+        } catch {
+            // Rechargement asynchrone ci-dessous si le JSON embarqué échoue
+        }
+    }
+
     const [resStats, resLoc, resVoi] = await Promise.all([
-        requeteAPI("/stats"),
-        requeteAPI("/locations"),
-        requeteAPI("/voitures"),
+        requeteAPI(`/stats?t=${Date.now()}`, { cache: "no-store" }),
+        requeteAPI(`/locations?t=${Date.now()}`, { cache: "no-store" }),
+        requeteAPI(`/voitures?t=${Date.now()}`, { cache: "no-store" }),
     ]);
 
     if (!resStats.ok) {
@@ -273,19 +423,7 @@ async function initDashboard() {
         return;
     }
 
-    const s = resStats.donnees;
-    document.getElementById("stat-total-voitures").textContent = s.total_voitures;
-    document.getElementById("stat-hint-flotte").textContent =
-        `${s.voitures_disponibles} dispo · ${s.voitures_louees} louée(s)`;
-    document.getElementById("stat-total-clients").textContent = s.total_clients;
-    document.getElementById("stat-total-employes").textContent = s.total_employes;
-    document.getElementById("stat-total-locations").textContent = s.total_locations;
-    document.getElementById("stat-hint-retours").textContent = `${s.total_retours} retour(s)`;
-    document.getElementById("stat-locations-actives").textContent = s.locations_actives;
-    document.getElementById("stat-locations-terminees").textContent = s.locations_terminees;
-    document.getElementById("stat-locations-annulees").textContent = s.locations_annulees;
-    document.getElementById("stat-retours-factures").textContent = `${s.total_retours} / ${s.total_factures}`;
-    document.getElementById("stat-revenus").textContent = formaterPrix(s.revenus_calcules);
+    mettreAJourKPIsDashboard(resStats.donnees);
 
     const tbodyLoc = document.getElementById("tbody-recent-locations");
     tbodyLoc.replaceChildren();
@@ -320,7 +458,7 @@ async function initDashboard() {
             tr.appendChild(creerCellule(v.categorie));
             tr.appendChild(creerCellule(formaterPrix(v.prix_journalier)));
             const tdD = document.createElement("td");
-            tdD.appendChild(v.disponible ? creerBadge("Disponible", "success") : creerBadge("Louée", "warning"));
+            tdD.appendChild(badgeStatutVoiture(v.statut || (v.disponible ? "Disponible" : "Louée")));
             tr.appendChild(tdD);
             tbodyFlotte.appendChild(tr);
         }
@@ -330,27 +468,6 @@ async function initDashboard() {
     if (btnRefresh && !btnRefresh.dataset.bound) {
         btnRefresh.dataset.bound = "1";
         btnRefresh.addEventListener("click", rafraichirAnalyseDashboard);
-    }
-}
-
-function mettreAJourCarteGraphique(cardId, titreAlt, cheminRelatif, version, messageVide) {
-    const carte = document.getElementById(cardId);
-    if (!carte) return;
-
-    const existant = carte.querySelector("img, .chart-empty");
-    if (existant) existant.remove();
-
-    if (cheminRelatif) {
-        const img = document.createElement("img");
-        img.className = "chart-img";
-        img.src = `/static/${cheminRelatif}?v=${version}`;
-        img.alt = titreAlt;
-        carte.appendChild(img);
-    } else {
-        const p = document.createElement("p");
-        p.className = "chart-empty";
-        p.textContent = messageVide;
-        carte.appendChild(p);
     }
 }
 
@@ -376,48 +493,14 @@ async function rafraichirAnalyseDashboard() {
         elHintPrix.textContent = `Min : ${Number(a.stats_voitures.prix_min).toFixed(2)} · Max : ${Number(a.stats_voitures.prix_max).toFixed(2)}`;
     }
 
-    const version = a.horodatage || Date.now();
-    mettreAJourCarteGraphique(
-        "card-chart-statuts",
-        "Graphique en barres : répartition des locations par statut",
-        a.graphiques.statuts,
-        version,
-        "Aucune location disponible pour générer ce graphique."
-    );
-    mettreAJourCarteGraphique(
-        "card-chart-categories",
-        "Graphique en barres : nombre de voitures par catégorie",
-        a.graphiques.categories,
-        version,
-        "Aucune voiture disponible pour générer ce graphique."
-    );
-    mettreAJourCarteGraphique(
-        "card-chart-voitures",
-        "Graphique en barres : nombre de locations par voiture",
-        a.graphiques.voitures,
-        version,
-        "Aucune location enregistrée pour comparer les voitures."
-    );
-
-    await initDashboardStatsRapides();
+    rendreTousLesGraphiques(a.graphiques_interactifs);
+    await initDashboard();
 }
 
 async function initDashboardStatsRapides() {
     const resStats = await requeteAPI(`/stats?t=${Date.now()}`, { cache: "no-store" });
     if (!resStats.ok) return;
-    const s = resStats.donnees;
-    document.getElementById("stat-total-voitures").textContent = s.total_voitures;
-    document.getElementById("stat-hint-flotte").textContent =
-        `${s.voitures_disponibles} dispo · ${s.voitures_louees} louée(s)`;
-    document.getElementById("stat-total-clients").textContent = s.total_clients;
-    document.getElementById("stat-total-employes").textContent = s.total_employes;
-    document.getElementById("stat-total-locations").textContent = s.total_locations;
-    document.getElementById("stat-hint-retours").textContent = `${s.total_retours} retour(s)`;
-    document.getElementById("stat-locations-actives").textContent = s.locations_actives;
-    document.getElementById("stat-locations-terminees").textContent = s.locations_terminees;
-    document.getElementById("stat-locations-annulees").textContent = s.locations_annulees;
-    document.getElementById("stat-retours-factures").textContent = `${s.total_retours} / ${s.total_factures}`;
-    document.getElementById("stat-revenus").textContent = formaterPrix(s.revenus_calcules);
+    mettreAJourKPIsDashboard(resStats.donnees);
 }
 
 // Empêche le navigateur d'afficher une ancienne copie (bfcache) lors d'un retour arrière
@@ -439,7 +522,7 @@ async function chargerVoitures() {
     if (q) params.set("q", q);
     if (cat) params.set("categorie", cat);
     if (carb) params.set("carburant", carb);
-    if (dispo) params.set("disponible", dispo);
+    if (dispo) params.set("statut", dispo);
 
     const url = params.toString() ? `/voitures?${params.toString()}` : "/voitures";
     const res = await requeteAPI(url);
@@ -465,7 +548,7 @@ async function chargerVoitures() {
         tr.appendChild(creerCellule(v.nombre_places));
         tr.appendChild(creerCellule(formaterPrix(v.prix_journalier)));
         const tdD = document.createElement("td");
-        tdD.appendChild(v.disponible ? creerBadge("Disponible", "success") : creerBadge("Louée", "warning"));
+        tdD.appendChild(badgeStatutVoiture(v.statut || (v.disponible ? "Disponible" : "Louée")));
         tr.appendChild(tdD);
 
         const tdAct = document.createElement("td");
@@ -630,6 +713,22 @@ async function chargerClients(terme = "") {
         });
         grp.appendChild(btnEdit);
 
+        const btnDel = document.createElement("button");
+        btnDel.type = "button";
+        btnDel.className = "btn btn-danger btn-sm";
+        btnDel.textContent = "Supprimer";
+        btnDel.addEventListener("click", async () => {
+            if (!window.confirm(`Supprimer le client ${c.nom_complet} (#${c.id}) ?`)) return;
+            const r = await requeteAPI(`/clients/${c.id}`, { method: "DELETE" });
+            if (!r.ok) {
+                afficherMessage(`(${r.status}) ${r.erreur}`, r.status === 409 ? "warning" : "error");
+                return;
+            }
+            afficherMessage(`Client #${c.id} supprimé.`, "success");
+            await chargerClients(document.getElementById("search-client").value.trim());
+        });
+        grp.appendChild(btnDel);
+
         tdAct.appendChild(grp);
         tr.appendChild(tdAct);
         tbody.appendChild(tr);
@@ -743,6 +842,8 @@ async function chargerEmployes(terme = "") {
         tr.appendChild(creerCellule(e.email));
 
         const tdAct = document.createElement("td");
+        const grp = document.createElement("div");
+        grp.className = "btn-group";
         const btnEdit = document.createElement("button");
         btnEdit.type = "button";
         btnEdit.className = "btn btn-secondary btn-sm";
@@ -769,7 +870,25 @@ async function chargerEmployes(terme = "") {
                 }
             );
         });
-        tdAct.appendChild(btnEdit);
+        grp.appendChild(btnEdit);
+
+        const btnDel = document.createElement("button");
+        btnDel.type = "button";
+        btnDel.className = "btn btn-danger btn-sm";
+        btnDel.textContent = "Supprimer";
+        btnDel.addEventListener("click", async () => {
+            if (!window.confirm(`Supprimer l'employé ${e.matricule} (${e.nom_complet}) ?`)) return;
+            const r = await requeteAPI(`/employes/${encodeURIComponent(e.matricule)}`, { method: "DELETE" });
+            if (!r.ok) {
+                afficherMessage(`(${r.status}) ${r.erreur}`, r.status === 409 ? "warning" : "error");
+                return;
+            }
+            afficherMessage(`Employé ${e.matricule} supprimé.`, "success");
+            await chargerEmployes(document.getElementById("search-employe").value.trim());
+        });
+        grp.appendChild(btnDel);
+
+        tdAct.appendChild(grp);
         tr.appendChild(tdAct);
         tbody.appendChild(tr);
     }
@@ -850,6 +969,164 @@ function mettreAJourApercuLocation() {
     apercu.textContent = `Estimation : ${nbJours} jour(s) · Total estimé : ${formaterPrix(total)} (calcul définitif par Python).`;
 }
 
+function ouvrirModaleModificationLocation(loc) {
+    const form = document.createElement("form");
+    form.className = "form-grid";
+
+    // Voiture
+    const fVoiture = document.createElement("div");
+    fVoiture.className = "field";
+    const lVoiture = document.createElement("label");
+    lVoiture.htmlFor = "edit-loc-voiture";
+    lVoiture.textContent = "Voiture *";
+    const sVoiture = document.createElement("select");
+    sVoiture.id = "edit-loc-voiture";
+    sVoiture.required = true;
+    for (const v of cacheVoituresLoc) {
+        const opt = document.createElement("option");
+        opt.value = v.immatriculation;
+        opt.textContent = `${v.marque} ${v.modele} (${v.immatriculation})`;
+        if (v.immatriculation === loc.voiture.immatriculation) opt.selected = true;
+        sVoiture.appendChild(opt);
+    }
+    fVoiture.appendChild(lVoiture);
+    fVoiture.appendChild(sVoiture);
+    form.appendChild(fVoiture);
+
+    // Assurance obligatoire
+    const fAss = document.createElement("div");
+    fAss.className = "field";
+    const lAss = document.createElement("label");
+    lAss.htmlFor = "edit-loc-assurance";
+    lAss.textContent = "Assurance *";
+    const sAss = document.createElement("select");
+    sAss.id = "edit-loc-assurance";
+    sAss.required = true;
+    const optPlaceholder = document.createElement("option");
+    optPlaceholder.value = "";
+    optPlaceholder.textContent = "-- Choisir une assurance --";
+    optPlaceholder.disabled = true;
+    if (!loc.assurance) optPlaceholder.selected = true;
+    sAss.appendChild(optPlaceholder);
+    for (const a of cacheAssurancesLoc) {
+        const opt = document.createElement("option");
+        opt.value = a.id_assurance;
+        opt.textContent = `${a.nom} (+${a.prix_journalier} DH/j)`;
+        if (loc.assurance && loc.assurance.id_assurance === a.id_assurance) opt.selected = true;
+        sAss.appendChild(opt);
+    }
+    fAss.appendChild(lAss);
+    fAss.appendChild(sAss);
+    form.appendChild(fAss);
+
+    form.appendChild(creerChampFormulaire({ name: "loc-debut", label: "Date de début *", type: "date", value: loc.date_debut }));
+    form.appendChild(creerChampFormulaire({ name: "loc-fin", label: "Date de fin *", type: "date", value: loc.date_fin }));
+
+    const fPaiement = document.createElement("div");
+    fPaiement.className = "field";
+    const lPaiement = document.createElement("label");
+    lPaiement.htmlFor = "edit-loc-paiement";
+    lPaiement.textContent = "Mode de paiement *";
+    const sPaiement = document.createElement("select");
+    sPaiement.id = "edit-loc-paiement";
+    sPaiement.required = true;
+    const modes = Array.from(document.getElementById("loc-paiement").options).map((o) => o.value);
+    for (const m of modes) {
+        const opt = document.createElement("option");
+        opt.value = m;
+        opt.textContent = m;
+        if (m === loc.mode_paiement) opt.selected = true;
+        sPaiement.appendChild(opt);
+    }
+    fPaiement.appendChild(lPaiement);
+    fPaiement.appendChild(sPaiement);
+    form.appendChild(fPaiement);
+
+    // Options
+    const fOpts = document.createElement("div");
+    fOpts.className = "field field-full";
+    const lOpts = document.createElement("label");
+    lOpts.textContent = "Options supplémentaires";
+    fOpts.appendChild(lOpts);
+    const gridOpts = document.createElement("div");
+    gridOpts.className = "options-grid";
+    const existantes = new Map(
+        (loc.lignes_options || []).map((l) => [l.id_option, l.quantite])
+    );
+    for (const o of cacheOptionsLoc) {
+        const item = document.createElement("div");
+        item.className = "option-item";
+        const lbl = document.createElement("label");
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.value = o.id_option;
+        cb.className = "edit-option-checkbox";
+        if (existantes.has(o.id_option)) cb.checked = true;
+        const txt = document.createElement("span");
+        txt.textContent = `${o.nom} (${o.prix} DH ${o.mode_tarification})`;
+        lbl.appendChild(cb);
+        lbl.appendChild(txt);
+
+        const qty = document.createElement("input");
+        qty.type = "number";
+        qty.min = "1";
+        qty.value = String(existantes.get(o.id_option) || 1);
+        qty.id = `edit-qty-${o.id_option}`;
+        qty.className = "option-qty";
+
+        item.appendChild(lbl);
+        item.appendChild(qty);
+        gridOpts.appendChild(item);
+    }
+    fOpts.appendChild(gridOpts);
+    form.appendChild(fOpts);
+
+    const actions = document.createElement("div");
+    actions.className = "form-actions";
+    const btn = document.createElement("button");
+    btn.type = "submit";
+    btn.className = "btn btn-primary";
+    btn.textContent = "Enregistrer les modifications";
+    actions.appendChild(btn);
+    form.appendChild(actions);
+
+    form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!sAss.value) {
+            afficherMessage("Veuillez sélectionner une assurance obligatoire.", "warning");
+            return;
+        }
+        const options = [];
+        form.querySelectorAll(".edit-option-checkbox:checked").forEach((cb) => {
+            options.push({
+                id_option: Number(cb.value),
+                quantite: Number(document.getElementById(`edit-qty-${cb.value}`).value) || 1,
+            });
+        });
+
+        const r = await envoyerJSON(`/locations/${encodeURIComponent(loc.reference)}`, "PUT", {
+            immatriculation: sVoiture.value,
+            date_debut: document.getElementById("edit-loc-debut").value,
+            date_fin: document.getElementById("edit-loc-fin").value,
+            id_assurance: Number(sAss.value),
+            mode_paiement: sPaiement.value,
+            options,
+        });
+        if (!r.ok) {
+            afficherMessage(`(${r.status}) ${r.erreur}`, r.status === 409 ? "warning" : "error");
+            return;
+        }
+        fermerModale();
+        afficherMessage(
+            `Location ${loc.reference} modifiée — ${r.donnees.duree} jour(s), total : ${formaterPrix(r.donnees.montant_total)}.`,
+            "success"
+        );
+        await chargerLocationsTable();
+    });
+
+    ouvrirModale(`Modifier la location ${loc.reference}`, form);
+}
+
 async function chargerLocationsTable() {
     const statut = document.getElementById("filter-statut-location").value;
     const url = statut ? `/locations?statut=${encodeURIComponent(statut)}` : "/locations";
@@ -885,12 +1162,11 @@ async function chargerLocationsTable() {
         grp.className = "btn-group";
 
         if (loc.facture) {
-            const btnFact = document.createElement("button");
-            btnFact.type = "button";
-            btnFact.className = "btn btn-secondary btn-sm";
-            btnFact.textContent = "Voir facture";
-            btnFact.addEventListener("click", () => afficherModaleFacture(loc.reference));
-            grp.appendChild(btnFact);
+            const linkFact = document.createElement("a");
+            linkFact.href = `/ui/factures/${encodeURIComponent(loc.reference)}`;
+            linkFact.className = "btn btn-secondary btn-sm";
+            linkFact.textContent = "Voir facture";
+            grp.appendChild(linkFact);
         } else {
             const btnGen = document.createElement("button");
             btnGen.type = "button";
@@ -907,6 +1183,15 @@ async function chargerLocationsTable() {
                 await afficherModaleFacture(loc.reference);
             });
             grp.appendChild(btnGen);
+        }
+
+        if (loc.statut === "ACTIVE" && !loc.facture) {
+            const btnEdit = document.createElement("button");
+            btnEdit.type = "button";
+            btnEdit.className = "btn btn-ghost btn-sm";
+            btnEdit.textContent = "Modifier";
+            btnEdit.addEventListener("click", () => ouvrirModaleModificationLocation(loc));
+            grp.appendChild(btnEdit);
         }
 
         if (loc.statut === "ACTIVE") {
@@ -1034,6 +1319,11 @@ async function initLocations() {
 
     document.getElementById("form-location").addEventListener("submit", async (e) => {
         e.preventDefault();
+        const valeurAssurance = document.getElementById("loc-assurance").value;
+        if (!valeurAssurance) {
+            afficherMessage("Veuillez sélectionner une assurance obligatoire avant de confirmer.", "warning");
+            return;
+        }
         const options = [];
         document.querySelectorAll(".option-checkbox:checked").forEach((cb) => {
             options.push({
@@ -1049,9 +1339,7 @@ async function initLocations() {
             date_debut: document.getElementById("loc-debut").value,
             date_fin: document.getElementById("loc-fin").value,
             mode_paiement: document.getElementById("loc-paiement").value,
-            id_assurance: document.getElementById("loc-assurance").value
-                ? Number(document.getElementById("loc-assurance").value)
-                : null,
+            id_assurance: Number(valeurAssurance),
             options,
         });
         if (!res.ok) {
@@ -1087,6 +1375,8 @@ async function chargerAssurancesEtOptions() {
                 tr.appendChild(creerCellule(a.nom));
                 tr.appendChild(creerCellule(formaterPrix(a.prix_journalier)));
                 const tdAct = document.createElement("td");
+                const grp = document.createElement("div");
+                grp.className = "btn-group";
                 const btn = document.createElement("button");
                 btn.type = "button";
                 btn.className = "btn btn-secondary btn-sm";
@@ -1110,7 +1400,25 @@ async function chargerAssurancesEtOptions() {
                         }
                     );
                 });
-                tdAct.appendChild(btn);
+                grp.appendChild(btn);
+
+                const btnDel = document.createElement("button");
+                btnDel.type = "button";
+                btnDel.className = "btn btn-danger btn-sm";
+                btnDel.textContent = "Supprimer";
+                btnDel.addEventListener("click", async () => {
+                    if (!window.confirm(`Supprimer l'assurance "${a.nom}" ?`)) return;
+                    const r = await requeteAPI(`/assurances/${a.id_assurance}`, { method: "DELETE" });
+                    if (!r.ok) {
+                        afficherMessage(`(${r.status}) ${r.erreur}`, r.status === 409 ? "warning" : "error");
+                        return;
+                    }
+                    afficherMessage(`Assurance #${a.id_assurance} supprimée.`, "success");
+                    await chargerAssurancesEtOptions();
+                });
+                grp.appendChild(btnDel);
+
+                tdAct.appendChild(grp);
                 tr.appendChild(tdAct);
                 tbody.appendChild(tr);
             }
@@ -1130,6 +1438,8 @@ async function chargerAssurancesEtOptions() {
                 tr.appendChild(creerCellule(o.mode_tarification));
                 tr.appendChild(creerCellule(formaterPrix(o.prix)));
                 const tdAct = document.createElement("td");
+                const grp = document.createElement("div");
+                grp.className = "btn-group";
                 const btn = document.createElement("button");
                 btn.type = "button";
                 btn.className = "btn btn-secondary btn-sm";
@@ -1156,7 +1466,25 @@ async function chargerAssurancesEtOptions() {
                         }
                     );
                 });
-                tdAct.appendChild(btn);
+                grp.appendChild(btn);
+
+                const btnDel = document.createElement("button");
+                btnDel.type = "button";
+                btnDel.className = "btn btn-danger btn-sm";
+                btnDel.textContent = "Supprimer";
+                btnDel.addEventListener("click", async () => {
+                    if (!window.confirm(`Supprimer l'option "${o.nom}" ?`)) return;
+                    const r = await requeteAPI(`/options/${o.id_option}`, { method: "DELETE" });
+                    if (!r.ok) {
+                        afficherMessage(`(${r.status}) ${r.erreur}`, r.status === 409 ? "warning" : "error");
+                        return;
+                    }
+                    afficherMessage(`Option #${o.id_option} supprimée.`, "success");
+                    await chargerAssurancesEtOptions();
+                });
+                grp.appendChild(btnDel);
+
+                tdAct.appendChild(grp);
                 tr.appendChild(tdAct);
                 tbody.appendChild(tr);
             }
@@ -1295,12 +1623,11 @@ async function initFactures() {
         tr.appendChild(creerCellule(formaterPrix(f.montant_total)));
 
         const tdBtn = document.createElement("td");
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "btn btn-secondary btn-sm";
-        btn.textContent = "Consulter";
-        btn.addEventListener("click", () => afficherModaleFacture(f.reference_location));
-        tdBtn.appendChild(btn);
+        const link = document.createElement("a");
+        link.href = `/ui/factures/${encodeURIComponent(f.reference_location)}`;
+        link.className = "btn btn-secondary btn-sm";
+        link.textContent = "Consulter / Imprimer";
+        tdBtn.appendChild(link);
         tr.appendChild(tdBtn);
         tbody.appendChild(tr);
     }
@@ -1343,12 +1670,11 @@ async function chargerHistorique() {
         const grp = document.createElement("div");
         grp.className = "btn-group";
         if (loc.facture) {
-            const bf = document.createElement("button");
-            bf.type = "button";
-            bf.className = "btn btn-secondary btn-sm";
-            bf.textContent = "Facture";
-            bf.addEventListener("click", () => afficherModaleFacture(loc.reference));
-            grp.appendChild(bf);
+            const lf = document.createElement("a");
+            lf.href = `/ui/factures/${encodeURIComponent(loc.reference)}`;
+            lf.className = "btn btn-secondary btn-sm";
+            lf.textContent = "Facture";
+            grp.appendChild(lf);
         }
         if (loc.retour) {
             const br = document.createElement("button");

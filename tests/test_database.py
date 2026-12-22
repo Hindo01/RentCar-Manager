@@ -145,10 +145,49 @@ def test_crud_et_persistance_apres_redemarrage():
         assert loc_re.calculer_montant_total() == 1035.0
 
         # Vérifie que le compteur continue correctement après redémarrage
-        loc2 = ag2.creer_location(ag2.chercher_client(1), v1_re, ag2.chercher_employe("EMP-001"), today, today + timedelta(days=1))
+        ass_re = ag2.chercher_assurance(1)
+        loc2 = ag2.creer_location(
+            ag2.chercher_client(1), v1_re, ag2.chercher_employe("EMP-001"),
+            today, today + timedelta(days=1), assurance=ass_re,
+        )
         assert loc2.reference == "LOC-002"
         # Chevauchement toujours bloqué après rechargement
-        assert leve(RuntimeError, ag2.creer_location, ag2.chercher_client(1), v1_re, ag2.chercher_employe("EMP-001"), today, today)
+        assert leve(
+            RuntimeError, ag2.creer_location,
+            ag2.chercher_client(1), v1_re, ag2.chercher_employe("EMP-001"),
+            today, today, "Espèces", ass_re,
+        )
+
+        # Modification de loc2 et persistance complète après redémarrage
+        ag2.modifier_location(
+            loc2.reference,
+            date_debut=today + timedelta(days=2),
+            date_fin=today + timedelta(days=4),
+            mode_paiement="Virement",
+        )
+        # Insertion d'une ancienne location sans assurance pour vérifier la rétrocompatibilité
+        conn = sqlite3.connect(chemin)
+        try:
+            conn.execute(
+                "INSERT INTO locations (reference, id_agence, id_client, immatriculation, "
+                "matricule_employe, id_assurance, tarif_voiture_applique, tarif_assurance_applique, "
+                "date_debut, date_fin, statut, montant_total, mode_paiement) "
+                "VALUES ('LOC-900', 1, 1, '11111-A-1', 'EMP-001', NULL, 250.0, 0.0, ?, ?, 'ANNULEE', 500.0, 'Espèces')",
+                ((today - timedelta(days=20)).isoformat(), (today - timedelta(days=19)).isoformat()),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        db3 = BaseDeDonnees(chemin)
+        ag3 = Agence(1, db=db3)
+        db3.charger_agence(ag3)
+        loc2_re = ag3.chercher_location("LOC-002")
+        assert loc2_re.date_debut == today + timedelta(days=2)
+        assert loc2_re.date_fin == today + timedelta(days=4)
+        assert loc2_re.mode_paiement == "Virement"
+        assert ag3.chercher_location("LOC-900").assurance is None
+        assert ag3.chercher_location("LOC-900").statut == StatutLocation.ANNULEE
 
 
 if __name__ == "__main__":
